@@ -4,6 +4,8 @@ Cambiamenti visibili a chi usa quickshare, dal più recente. Le versioni seguono
 
 ## [Non rilasciato]
 
+## [0.1.2] — 2026-12-06
+
 ### Aggiunto
 
 - Appena il telefono si collega all'hotspot si apre da solo una pagina con il link per inviare i file e un pulsante per copiarlo, da aprire poi in Safari o Chrome: non serve più inquadrare il QR code.
@@ -44,6 +46,7 @@ Prima versione.
 - Uno script che crea un hotspot Wi-Fi WPA3 e uno che apre la porta sul firewall solo per la durata della sessione.
 - Download per Linux x86_64, Windows x86_64 e macOS arm64.
 
-[Non rilasciato]: https://github.com/gianmarcotoso/quickshare/compare/v0.1.1...HEAD
+[Non rilasciato]: https://github.com/gianmarcotoso/quickshare/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/gianmarcotoso/quickshare/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/gianmarcotoso/quickshare/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/gianmarcotoso/quickshare/releases/tag/v0.1.0
