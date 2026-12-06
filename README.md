@@ -40,12 +40,14 @@ Funziona con qualunque browser, iOS o Android: niente app, SMB, cavi o Debug USB
 - **Nessun file perso o alterato.** I nomi uguali vengono numerati (`report (1).pdf`) invece di sovrascrivere; gli invii interrotti vengono cancellati e annotati nel registro.
 - **Wi-Fi in WPA3.** `scripts/hotspot.sh` crea un hotspot WPA3 (SAE): anche chi conosce la password non può decifrare il traffico degli altri. WPA2 resta disponibile per i telefoni che non supportano WPA3.
 - **Captive portal.** Appena il telefono si collega all'hotspot si apre da solo una pagina con il link della sessione e il pulsante per copiarlo; il link va aperto in Safari o Chrome.
-- **Firewall a parte.** `scripts/serve.sh` apre su firewalld la porta di quickshare e l'inoltro della porta 80 (captive portal) solo nella zona dell'hotspot e solo per la durata della sessione, poi li richiude; il binario non esegue `sudo` e non tocca il sistema.
+- **Firewall a parte.** `scripts/serve.sh` inoltra la porta 80 a quickshare (captive portal) e, con firewalld, ne apre la porta, solo sull'hotspot e solo per la durata della sessione, poi richiude tutto; il binario non esegue `sudo` e non tocca il sistema.
 - **Un solo binario.** La pagina web è inclusa nell'eseguibile; la configurazione è facoltativa.
 
 ## Uso
 
-Requisiti per gli script: NetworkManager con `dnsmasq` (hotspot), `sudo` (regola DNS del captive portal e firewall), firewalld (senza, il captive portal non si apre da solo), `qrencode` facoltativo (QR del Wi-Fi).
+Per partire da zero, passo per passo: [avvio rapido](QUICKSTART.md).
+
+Requisiti per gli script: NetworkManager con `dnsmasq` (hotspot), `sudo` (regola DNS del captive portal e firewall), firewalld o nftables (per il captive portal), `qrencode` facoltativo (QR del Wi-Fi).
 
 ```sh
 scripts/hotspot.sh start               # hotspot WPA3: stampa SSID, password, IP e QR del Wi-Fi (--wpa2 per telefoni vecchi)

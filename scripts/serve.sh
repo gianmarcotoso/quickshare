@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Avvia quickshare sull'IP dell'hotspot (scripts/hotspot.sh start) con il captive portal.
-# Su firewalld apre la porta di quickshare e inoltra la porta 80 (i controlli di connettività dei
-# telefoni), solo nella zona dell'hotspot e solo a runtime; le richiude all'uscita.
+# Inoltra la porta 80 (i controlli di connettività dei telefoni) a quickshare e, con firewalld, ne apre
+# la porta: solo sull'hotspot e solo a runtime, con firewalld o, senza, con una tabella nftables propria.
+# Tutto viene tolto all'uscita.
 # Uso: scripts/serve.sh [--config <file>] [--port <porta>]
 #      le opzioni passano a quickshare; binario da QUICKSHARE_BIN, accanto allo script, dal PATH o ./quickshare
 set -euo pipefail
 
 HOTSPOT_CON=quickshare-hotspot
 PORTAL_PORT=80
+NFT_TABLE=quickshare
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -n "${QUICKSHARE_BIN:-}" ]]; then
@@ -57,7 +59,11 @@ args+=(--bind "$bind" --captive-portal)
 port="${port:-3030}"
 port_zone=""
 forward_zone=""
+nft_table=""
 forward="port=$PORTAL_PORT:proto=tcp:toport=$port"
+
+ifc="$(ip -4 -o addr show | awk -v ip="$bind" '!found && $4 ~ "^"ip"/" {print $2; found=1}')"
+[[ -n "$ifc" ]] || die "nessuna interfaccia con IP $bind: l'hotspot è attivo?"
 
 close_firewall() {
   if [[ -n "$forward_zone" ]]; then
@@ -68,15 +74,15 @@ close_firewall() {
     sudo firewall-cmd --zone="$port_zone" --remove-port="$port/tcp" >/dev/null &&
       echo "Porta $port/tcp chiusa nella zona $port_zone."
   fi
+  if [[ -n "$nft_table" ]]; then
+    sudo nft delete table ip "$nft_table" &&
+      echo "Inoltro della porta $PORTAL_PORT/tcp tolto (tabella nftables $nft_table)."
+  fi
 }
+trap close_firewall EXIT
 
-if ! systemctl is-active -q firewalld 2>/dev/null; then
-  echo "ATTENZIONE: firewalld non attivo: la porta $PORTAL_PORT non viene inoltrata e il captive portal non si apre da solo." >&2
-else
-  ifc="$(ip -4 -o addr show | awk -v ip="$bind" '!found && $4 ~ "^"ip"/" {print $2; found=1}')"
-  [[ -n "$ifc" ]] || die "nessuna interfaccia con IP $bind: l'hotspot è attivo?"
+if systemctl is-active -q firewalld 2>/dev/null; then
   zone="$(firewall-cmd --get-zone-of-interface="$ifc" 2>/dev/null || firewall-cmd --get-default-zone)"
-  trap close_firewall EXIT
   if firewall-cmd --zone="$zone" --query-port="$port/tcp" >/dev/null 2>&1; then
     echo "Porta $port/tcp già aperta nella zona $zone: non verrà chiusa."
   else
@@ -91,6 +97,20 @@ else
     forward_zone="$zone"
     echo "Porta $PORTAL_PORT/tcp inoltrata alla $port nella zona $zone, solo runtime (captive portal)."
   fi
+elif command -v nft >/dev/null; then
+  sudo nft delete table ip "$NFT_TABLE" 2>/dev/null || true
+  sudo nft -f - <<NFT
+table ip $NFT_TABLE {
+  chain prerouting {
+    type nat hook prerouting priority dstnat;
+    iifname "$ifc" tcp dport $PORTAL_PORT redirect to :$port
+  }
+}
+NFT
+  nft_table="$NFT_TABLE"
+  echo "Porta $PORTAL_PORT/tcp inoltrata alla $port su $ifc con nftables (tabella $NFT_TABLE), solo runtime (captive portal)."
+else
+  echo "ATTENZIONE: né firewalld né nft disponibili: la porta $PORTAL_PORT non viene inoltrata e il captive portal non si apre da solo." >&2
 fi
 
 trap ':' INT TERM

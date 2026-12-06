@@ -30,7 +30,7 @@ Un'installazione è un binario (con la pagina web inclusa), un `config.ini` faco
 
 - **Server** (`apps/api`, crate Rust `quickshare`): server HTTP con Axum e una piccola CLI. Serve la pagina, espone un'API protetta da token per creare i lotti e ricevere i file, e scrive file e registri su disco. Vedi [Server](#server).
 - **Pagina** (`apps/web`, React + TypeScript + Vite): la pagina di invio. Il suo build (`apps/web/dist`) è incluso nel binario. Calcola l'hash di ogni file nel browser, invia i file uno alla volta e confronta il suo hash con quello restituito dal server. Vedi [Pagina di invio](#pagina-di-invio).
-- **Script** (`scripts/`): `hotspot.sh` crea un hotspot WPA3 con NetworkManager, con il DNS che fa partire il captive portal; `serve.sh` avvia quickshare sull'hotspot aprendo su firewalld, per la durata della sessione, la sua porta e l'inoltro della porta 80. quickshare gira sempre su questo hotspot. Il binario non modifica mai il sistema. Vedi [Rete](#rete).
+- **Script** (`scripts/`): `hotspot.sh` crea un hotspot WPA3 con NetworkManager, con il DNS che fa partire il captive portal; `serve.sh` avvia quickshare sull'hotspot e, per la durata della sessione, inoltra la porta 80 a quickshare e ne apre la porta (con firewalld, o con nftables se firewalld non c'è). quickshare gira sempre su questo hotspot. Il binario non modifica mai il sistema. Vedi [Rete](#rete).
 
 Il workspace npm (`apps/*`) tiene insieme le due app:
 
@@ -175,10 +175,13 @@ Con il captive portal il link con il token arriva a chiunque si colleghi all'hot
 - **Firewall.** Se firewalld è attivo, lo script trova l'interfaccia dell'hotspot e la sua zona (`firewall-cmd --get-zone-of-interface`, o la zona di default) e, solo in quella zona e solo a runtime (senza `--permanent`):
   - apre la porta di quickshare (`--add-port=<porta>/tcp`);
   - inoltra la porta 80 a quella di quickshare (`--add-forward-port=port=80:proto=tcp:toport=<porta>`), dove arrivano i controlli dei telefoni.
-  Quando quickshare termina (Ctrl+C) un `trap` su `EXIT` toglie entrambe le regole; una regola che c'era già non viene toccata. Senza firewalld lo script avvisa che la porta 80 non viene inoltrata e che il captive portal non si apre da solo: il link resta raggiungibile dal QR code del terminale.
+  Una regola che c'era già non viene toccata.
+- **Senza firewalld** il sistema non filtra la porta di quickshare, e lo script inoltra la porta 80 con una tabella nftables propria, `ip quickshare`, con un solo redirect sull'interfaccia dell'hotspot (`iifname <interfaccia> tcp dport 80 redirect to :<porta>` nella catena `prerouting` di tipo `nat`). Se manca anche `nft`, lo script avvisa che il captive portal non si apre da solo: il link resta raggiungibile dal QR code del terminale.
+
+Quando quickshare termina (Ctrl+C) un `trap` su `EXIT` toglie le regole di firewalld o la tabella nftables.
 - Il binario si prende da `QUICKSHARE_BIN`, altrimenti dalla cartella dello script, poi `quickshare` nel `PATH`, poi `./quickshare`.
 
-Una regola runtime sopravvissuta a un crash sparisce comunque al riavvio di firewalld; un file del DNS rimasto dopo un crash dell'hotspot sparisce al successivo `scripts/hotspot.sh stop`.
+Una regola runtime sopravvissuta a un crash sparisce comunque al riavvio di firewalld, la tabella nftables al successivo avvio di `serve.sh` (che la ricrea da zero) o al riavvio; un file del DNS rimasto dopo un crash dell'hotspot sparisce al successivo `scripts/hotspot.sh stop`.
 
 ## Lotti e registri
 
@@ -250,7 +253,7 @@ Ctrl+C (o SIGTERM) smette di accettare connessioni e aspetta fino a 5 secondi gl
 | `build-windows` | container `quickshare-ci-windows` | `x86_64-pc-windows-msvc` con cargo-xwin | `quickshare-<versione>-windows-x86_64.zip` |
 | `build-macos` | runner self-hosted `macos-arm64`, senza container | arm64 nativo | `quickshare-<versione>-macos-arm64.tar.gz` |
 
-- `scripts/package-release.sh <binario> <piattaforma>` crea l'archivio in `build/<piattaforma>/`. Gli script stanno solo nell'archivio Linux, accanto al binario, perché usano NetworkManager, firewalld e `ip`.
+- `scripts/package-release.sh <binario> <piattaforma>` crea l'archivio in `build/<piattaforma>/`. Gli script stanno solo nell'archivio Linux, accanto al binario, perché usano NetworkManager, firewalld o nftables e `ip`.
 - Ogni job esegue `git config --global --add safe.directory` prima della build: nei container il checkout ha un proprietario diverso, git rifiuterebbe il repository e `build.rs` scriverebbe `unknown` al posto del commit.
 - Le immagini dei container (`docker/ci-*.Dockerfile`: Ubuntu, Node, Rust stable con i target) sono costruite e pubblicate nel registry di Gitea da `.gitea/workflows/build-images.yml` quando cambiano i Dockerfile, con il secret `REGISTRY_TOKEN`.
 
