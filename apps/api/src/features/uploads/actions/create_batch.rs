@@ -5,15 +5,20 @@ use chrono::Utc;
 use crate::{
     app::state::AppState,
     core::{action_error::ActionError, version::VERSION},
-    features::uploads::{batch::Batch, types::uploader::Uploader},
+    features::uploads::{
+        actions::create_batch_directory::create_batch_directory, batch::Batch,
+        types::uploader::Uploader,
+    },
     libs::{describe_device::describe_device, log_timestamp::log_timestamp},
 };
 
-pub fn create_batch(state: &AppState, uploader: &Uploader) -> Result<Arc<Batch>, ActionError> {
+pub async fn create_batch(
+    state: &AppState,
+    uploader: &Uploader,
+) -> Result<Arc<Batch>, ActionError> {
     let started_at = Utc::now();
-    let batch = Arc::new(
-        Batch::create(&state.config().data_path, started_at).map_err(ActionError::internal)?,
-    );
+    let (id, directory) = create_batch_directory(state, started_at).await?;
+    let batch = Arc::new(Batch::open(id, directory).map_err(ActionError::internal)?);
     let session = state.session();
     let device = describe_device(&uploader.user_agent);
 
@@ -33,9 +38,7 @@ pub fn create_batch(state: &AppState, uploader: &Uploader) -> Result<Arc<Batch>,
 
     batch.append(&header).map_err(ActionError::internal)?;
 
-    session
-        .batches()
-        .insert(batch.id().to_string(), batch.clone());
+    state.batches().insert(batch.clone());
 
     tracing::info!(folder = %batch.directory().display(), %device, ip = %uploader.ip, "batch started");
 

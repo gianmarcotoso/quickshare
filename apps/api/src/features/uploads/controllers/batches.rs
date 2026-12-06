@@ -34,7 +34,7 @@ pub async fn create(
     State(state): State<AppState>,
     uploader: Uploader,
 ) -> Result<(StatusCode, Json<BatchDto>), ActionError> {
-    let batch = create_batch(&state, &uploader)?;
+    let batch = create_batch(&state, &uploader).await?;
 
     Ok((StatusCode::CREATED, Json(batch.as_ref().into())))
 }
@@ -49,10 +49,9 @@ pub async fn create(
     request_body(content = UploadFileDto, content_type = "multipart/form-data"),
     responses(
         (status = 201, description = "Received and saved", body = ReceivedFileDto),
-        (status = 400, description = "ERR_FILE_MISSING, ERR_UPLOAD_INTERRUPTED", body = ErrorDto),
+        (status = 400, description = "ERR_FILE_MISSING, ERR_UPLOAD_INTERRUPTED, ERR_FILE_TOO_LARGE", body = ErrorDto),
         (status = 401, description = "ERR_INVALID_TOKEN", body = ErrorDto),
         (status = 404, description = "ERR_BATCH_NOT_FOUND", body = ErrorDto),
-        (status = 413, description = "ERR_FILE_TOO_LARGE", body = ErrorDto),
     )
 )]
 pub async fn upload(
@@ -83,7 +82,7 @@ pub async fn close(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ActionError> {
-    close_batch(&state, &id)?;
+    close_batch(&state, &id).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

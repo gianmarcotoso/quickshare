@@ -5,15 +5,16 @@ use std::{
 
 use tokio::fs::{File, OpenOptions};
 
-use crate::libs::numbered_file_name::numbered_file_name;
-
-const MAX_ATTEMPTS: u32 = 10_000;
+use crate::{
+    core::action_error::ActionError, features::uploads::constants::MAX_NAME_ATTEMPTS,
+    libs::numbered_file_name::numbered_file_name,
+};
 
 pub async fn create_unique_file(
     directory: &Path,
     name: &str,
-) -> std::io::Result<(String, PathBuf, File)> {
-    for attempt in 0..MAX_ATTEMPTS {
+) -> Result<(String, PathBuf, File), ActionError> {
+    for attempt in 0..MAX_NAME_ATTEMPTS {
         let candidate = numbered_file_name(name, attempt);
         let path = directory.join(&candidate);
 
@@ -25,12 +26,11 @@ pub async fn create_unique_file(
         {
             Ok(file) => return Ok((candidate, path, file)),
             Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
+            Err(error) => return Err(ActionError::internal(error)),
         }
     }
 
-    Err(std::io::Error::new(
-        ErrorKind::AlreadyExists,
-        format!("too many files named {name}"),
-    ))
+    Err(ActionError::internal(format!(
+        "too many files named {name}"
+    )))
 }

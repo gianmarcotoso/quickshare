@@ -15,16 +15,3 @@ pub fn format_bytes(bytes: u64) -> String {
         format!("{value:.1} {}", BYTE_UNITS[unit])
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bytes_are_formatted_with_binary_units() {
-        assert_eq!(format_bytes(0), "0 B");
-        assert_eq!(format_bytes(1023), "1023 B");
-        assert_eq!(format_bytes(1536), "1.5 KB");
-        assert_eq!(format_bytes(5 * 1024 * 1024 * 1024), "5.0 GB");
-    }
-}

@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     features::uploads::constants::BATCH_LOG,
-    tests::support::{json, multipart_body, test_app},
+    tests::support::{BOUNDARY, json, multipart_body, test_app},
 };
 
 #[tokio::test]
@@ -94,6 +94,12 @@ async fn a_file_is_saved_in_the_batch_folder_with_its_hash() {
     assert!(log.contains("hello.txt"));
     assert!(log.contains(&sha256));
     assert!(log.contains("16 B (16 bytes)"));
+    assert!(
+        log.lines()
+            .find_map(|line| line.strip_prefix("batch started:     "))
+            .is_some_and(is_log_timestamp),
+        "{log}"
+    );
     assert!(log.contains("smartphone · iPhone 17.5 · Safari 17.5"));
     assert!(log.contains("192.168.1.20"));
 }
@@ -204,8 +210,126 @@ async fn files_over_the_limit_are_rejected_and_not_kept() {
         .send(app.upload_request(&batch, multipart_body("file", "big.bin", &content)))
         .await;
 
-    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert_eq!(json(response).await["code"], "ERR_FILE_TOO_LARGE");
 
     assert!(!app.batch_directory(&batch).join("big.bin").exists());
+}
+
+#[tokio::test]
+async fn sizes_are_logged_with_binary_units() {
+    let app = test_app();
+    let batch = app.create_batch().await;
+
+    app.send(app.upload_request(&batch, multipart_body("file", "a.bin", &[0u8; 1536])))
+        .await;
+
+    let log = std::fs::read_to_string(app.batch_directory(&batch).join(BATCH_LOG)).unwrap();
+    assert!(log.contains("1.5 KB (1536 bytes)"), "{log}");
+}
+
+#[tokio::test]
+async fn an_unrecognised_device_is_logged_as_unknown() {
+    let app = test_app();
+    let response = app
+        .send(
+            Request::post("/api/batches")
+                .header(header::AUTHORIZATION, app.bearer())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    let batch = json(response).await["id"].as_str().unwrap().to_string();
+
+    let log = std::fs::read_to_string(app.batch_directory(&batch).join(BATCH_LOG)).unwrap();
+    assert!(log.contains("device:            unknown"), "{log}");
+}
+
+#[tokio::test]
+async fn duplicates_are_numbered_before_the_extension() {
+    let app = test_app();
+    let batch = app.create_batch().await;
+    let cases = [
+        ("report.pdf", "report (1).pdf"),
+        ("archive.tar.gz", "archive.tar (1).gz"),
+        ("README", "README (1)"),
+    ];
+
+    for (name, numbered) in cases {
+        for expected in [name, numbered] {
+            let response = app
+                .send(app.upload_request(&batch, multipart_body("file", name, b"x")))
+                .await;
+            assert_eq!(json(response).await["name"], expected);
+        }
+    }
+
+    let response = app
+        .send(app.upload_request(&batch, multipart_body("file", "report.pdf", b"x")))
+        .await;
+    assert_eq!(json(response).await["name"], "report (2).pdf");
+}
+
+#[tokio::test]
+async fn file_names_are_cleaned_and_shortened() {
+    let app = test_app();
+    let batch = app.create_batch().await;
+    let long = format!("{}.pdf", "\u{e8}".repeat(150));
+    let cases = [
+        ("C:\\Users\\me\\photo.jpg", "photo.jpg".to_string()),
+        ("a:b*c?.txt", "a_b_c_.txt".to_string()),
+        ("..", "file".to_string()),
+        ("", "file (1)".to_string()),
+    ];
+
+    for (name, expected) in cases {
+        let response = app
+            .send(app.upload_request(&batch, multipart_body("file", name, b"x")))
+            .await;
+        assert_eq!(json(response).await["name"], expected, "{name}");
+    }
+
+    let response = app
+        .send(app.upload_request(&batch, multipart_body("file", &long, b"x")))
+        .await;
+    let saved = json(response).await["name"].as_str().unwrap().to_string();
+
+    assert!(saved.len() <= 200, "{saved}");
+    assert!(saved.ends_with(".pdf"), "{saved}");
+    assert!(app.batch_directory(&batch).join(&saved).is_file());
+}
+
+#[tokio::test]
+async fn an_interrupted_upload_is_deleted_and_noted_in_the_log() {
+    let app = test_app();
+    let batch = app.create_batch().await;
+    let mut body = multipart_body("file", "cut.bin", b"partial content");
+    body.truncate(body.len() - format!("\r\n--{BOUNDARY}--\r\n").len());
+
+    let response = app.send(app.upload_request(&batch, body)).await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(json(response).await["code"], "ERR_UPLOAD_INTERRUPTED");
+
+    let directory = app.batch_directory(&batch);
+    assert!(!directory.join("cut.bin").exists());
+
+    let log = std::fs::read_to_string(directory.join(BATCH_LOG)).unwrap();
+    assert!(
+        log.contains("upload not completed, partial file deleted: cut.bin"),
+        "{log}"
+    );
+}
+
+fn is_log_timestamp(value: &str) -> bool {
+    let Some((utc, local)) = value.split_once(' ') else {
+        return false;
+    };
+
+    chrono::DateTime::parse_from_rfc3339(utc).is_ok()
+        && utc.ends_with('Z')
+        && local.starts_with('(')
+        && local.ends_with(')')
+        && chrono::DateTime::parse_from_str(local.trim_matches(['(', ')']), "%Y-%m-%d %H:%M:%S %:z")
+            .is_ok()
 }

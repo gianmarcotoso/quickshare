@@ -1,16 +1,11 @@
 use std::{
     fs::{File, OpenOptions},
-    io::{ErrorKind, Write},
+    io::Write,
     path::{Path, PathBuf},
     sync::Mutex,
 };
 
-use chrono::{DateTime, Utc};
-
-use crate::{
-    features::uploads::constants::{BATCH_FOLDER_FORMAT, BATCH_LOG},
-    libs::sha256_file::sha256_file,
-};
+use crate::{features::uploads::constants::BATCH_LOG, libs::sha256_file::sha256_file};
 
 pub struct Batch {
     id: String,
@@ -32,27 +27,7 @@ pub struct BatchSummary {
 }
 
 impl Batch {
-    pub fn create(data_path: &Path, started_at: DateTime<Utc>) -> std::io::Result<Self> {
-        std::fs::create_dir_all(data_path)?;
-
-        let base = started_at.format(BATCH_FOLDER_FORMAT).to_string();
-        let mut attempt = 1;
-
-        let (id, directory) = loop {
-            let id = if attempt == 1 {
-                base.clone()
-            } else {
-                format!("{base}_{attempt}")
-            };
-            let directory = data_path.join(&id);
-
-            match std::fs::create_dir(&directory) {
-                Ok(()) => break (id, directory),
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => attempt += 1,
-                Err(error) => return Err(error),
-            }
-        };
-
+    pub fn open(id: String, directory: PathBuf) -> std::io::Result<Self> {
         let file = OpenOptions::new()
             .create_new(true)
             .append(true)

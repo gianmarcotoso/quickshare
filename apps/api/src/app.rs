@@ -98,7 +98,7 @@ pub async fn start(state: AppState) -> Result<(), Box<dyn std::error::Error>> {
         } => tracing::warn!("uploads still running: stopping anyway"),
     }
 
-    close_all_batches(&state);
+    close_all_batches(&state).await?;
 
     tracing::info!("session closed");
 

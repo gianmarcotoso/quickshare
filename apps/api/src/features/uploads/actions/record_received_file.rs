@@ -1,4 +1,5 @@
 use crate::{
+    core::{action_error::ActionError, error_code::ErrorCode},
     features::uploads::{
         batch::Batch, libs::received_file_log_entry::received_file_log_entry,
         types::received_file::ReceivedFile,
@@ -6,12 +7,15 @@ use crate::{
     libs::{describe_device::describe_device, format_bytes::format_bytes},
 };
 
-pub fn record_received_file(batch: &Batch, file: &ReceivedFile) -> std::io::Result<bool> {
+pub async fn record_received_file(batch: &Batch, file: &ReceivedFile) -> Result<(), ActionError> {
     let size = format_bytes(file.size);
     let device = describe_device(&file.uploader.user_agent);
 
-    if !batch.record_file(&received_file_log_entry(file, &size, &device), file.size)? {
-        return Ok(false);
+    if !batch
+        .record_file(&received_file_log_entry(file, &size, &device), file.size)
+        .map_err(ActionError::internal)?
+    {
+        return Err(ActionError::NotFound(ErrorCode::BatchNotFound));
     }
 
     if file.name != file.original_name {
@@ -20,5 +24,5 @@ pub fn record_received_file(batch: &Batch, file: &ReceivedFile) -> std::io::Resu
         tracing::info!(name = %file.name, %size, sha256 = %file.sha256, %device, "file received");
     }
 
-    Ok(true)
+    Ok(())
 }

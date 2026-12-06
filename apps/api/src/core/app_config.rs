@@ -5,7 +5,6 @@ use config::Config;
 pub const DEFAULT_LOG_LEVEL: &str = "info";
 pub const API_PATH: &str = "/api";
 
-#[derive(Clone)]
 pub struct AppConfig {
     pub bind: String,
     pub port: u16,
@@ -31,17 +30,22 @@ impl AppConfig {
             .get_string("Server.Bind")
             .unwrap_or_else(|_| "127.0.0.1".to_string());
 
-        let port = settings.get_int("Server.Port").unwrap_or(3030) as u16;
+        let port = match settings.get_int("Server.Port") {
+            Ok(port) => u16::try_from(port)
+                .map_err(|_| format!("Server.Port must be between 0 and 65535, found {port}"))?,
+            Err(_) => 3030,
+        };
+
+        let max_upload_bytes = match settings.get_int("Upload.MaxBytes") {
+            Ok(0) | Err(_) => None,
+            Ok(bytes) => Some(u64::try_from(bytes).map_err(|_| {
+                format!("Upload.MaxBytes must be 0 or a positive number, found {bytes}")
+            })?),
+        };
 
         let data_path = settings
             .get_string("Storage.DataPath")
             .unwrap_or_else(|_| "./data".to_string());
-
-        let max_upload_bytes = settings
-            .get_int("Upload.MaxBytes")
-            .ok()
-            .filter(|bytes| *bytes > 0)
-            .map(|bytes| bytes as u64);
 
         let log_level = settings
             .get_string("Log.Level")
@@ -59,7 +63,7 @@ impl AppConfig {
         })
     }
 
-    pub fn template() -> String {
-        include_str!("../../config.ini.template").to_string()
+    pub fn template() -> &'static str {
+        include_str!("../../config.ini.template")
     }
 }

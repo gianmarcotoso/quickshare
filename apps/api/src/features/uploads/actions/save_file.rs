@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::extract::multipart::Field;
 
 use crate::{
-    core::{action_error::ActionError, error_code::ErrorCode},
+    core::action_error::ActionError,
     features::uploads::{
         actions::{
             create_unique_file::create_unique_file, record_received_file::record_received_file,
@@ -23,9 +23,7 @@ pub async fn save_file(
 ) -> Result<ReceivedFile, ActionError> {
     let original_name = field.file_name().unwrap_or_default().to_string();
     let (name, path, file) =
-        create_unique_file(batch.directory(), &sanitize_file_name(&original_name))
-            .await
-            .map_err(ActionError::internal)?;
+        create_unique_file(batch.directory(), &sanitize_file_name(&original_name)).await?;
     let partial = PartialFile::new(batch.clone(), path, original_name.clone());
 
     let (size, sha256) = write_field(&mut field, file).await.inspect_err(|error| {
@@ -41,9 +39,7 @@ pub async fn save_file(
         uploader,
     };
 
-    if !record_received_file(&batch, &received).map_err(ActionError::internal)? {
-        return Err(ActionError::NotFound(ErrorCode::BatchNotFound));
-    }
+    record_received_file(&batch, &received).await?;
 
     partial.keep();
 

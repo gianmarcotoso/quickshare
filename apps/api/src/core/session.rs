@@ -1,12 +1,5 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard},
-};
-
 use chrono::{DateTime, Utc};
 use rand::{RngCore, rngs::OsRng};
-
-use crate::features::uploads::batch::Batch;
 
 const TOKEN_BYTES: usize = 10;
 
@@ -14,7 +7,6 @@ pub struct Session {
     token: String,
     started_at: DateTime<Utc>,
     executable_sha256: String,
-    batches: Mutex<HashMap<String, Arc<Batch>>>,
 }
 
 impl Session {
@@ -26,7 +18,6 @@ impl Session {
             token: hex::encode(token),
             started_at: Utc::now(),
             executable_sha256,
-            batches: Mutex::new(HashMap::new()),
         }
     }
 
@@ -40,11 +31,5 @@ impl Session {
 
     pub fn executable_sha256(&self) -> &str {
         &self.executable_sha256
-    }
-
-    pub fn batches(&self) -> MutexGuard<'_, HashMap<String, Arc<Batch>>> {
-        self.batches
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }

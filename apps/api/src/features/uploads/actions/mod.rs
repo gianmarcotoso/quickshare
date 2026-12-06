@@ -1,6 +1,7 @@
 pub mod close_all_batches;
 pub mod close_batch;
 pub mod create_batch;
+pub mod create_batch_directory;
 pub mod create_unique_file;
 pub mod finish_batch;
 pub mod receive_file;

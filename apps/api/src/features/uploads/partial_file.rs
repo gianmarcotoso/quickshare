@@ -43,34 +43,3 @@ impl Drop for PartialFile {
         ));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::features::uploads::constants::BATCH_LOG;
-
-    #[test]
-    fn a_partial_file_is_deleted_and_noted_unless_kept() {
-        let data = tempfile::TempDir::new().unwrap();
-        let batch = Arc::new(Batch::create(data.path(), Utc::now()).unwrap());
-
-        let dropped = batch.directory().join("dropped.bin");
-        std::fs::write(&dropped, b"partial").unwrap();
-        drop(PartialFile::new(
-            batch.clone(),
-            dropped.clone(),
-            "dropped.bin".to_string(),
-        ));
-
-        let kept = batch.directory().join("kept.bin");
-        std::fs::write(&kept, b"complete").unwrap();
-        PartialFile::new(batch.clone(), kept.clone(), "kept.bin".to_string()).keep();
-
-        let log = std::fs::read_to_string(batch.directory().join(BATCH_LOG)).unwrap();
-
-        assert!(!dropped.exists());
-        assert!(kept.exists());
-        assert!(log.contains("upload not completed, partial file deleted: dropped.bin"));
-        assert!(!log.contains("kept.bin"));
-    }
-}

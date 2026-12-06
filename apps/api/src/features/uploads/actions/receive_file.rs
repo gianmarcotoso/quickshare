@@ -6,6 +6,7 @@ use crate::{
     features::uploads::{
         actions::save_file::save_file,
         constants::FILE_FIELD,
+        libs::upload_error_code::upload_error_code,
         types::{received_file::ReceivedFile, uploader::Uploader},
     },
 };
@@ -17,17 +18,19 @@ pub async fn receive_file(
     uploader: Uploader,
 ) -> Result<ReceivedFile, ActionError> {
     let batch = state
-        .session()
         .batches()
         .get(batch_id)
-        .cloned()
         .ok_or(ActionError::NotFound(ErrorCode::BatchNotFound))?;
 
-    while let Some(field) = multipart.next_field().await? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|error| ActionError::logic(upload_error_code(&error)))?
+    {
         if field.name() == Some(FILE_FIELD) {
             return save_file(batch, field, uploader).await;
         }
     }
 
-    Err(ActionError::LogicViolation(ErrorCode::FileMissing))
+    Err(ActionError::logic(ErrorCode::FileMissing))
 }

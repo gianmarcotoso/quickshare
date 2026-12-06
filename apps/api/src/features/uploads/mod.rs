@@ -5,5 +5,6 @@ pub mod controllers;
 pub mod dtos;
 pub mod libs;
 pub mod middlewares;
+pub mod open_batches;
 pub mod partial_file;
 pub mod types;

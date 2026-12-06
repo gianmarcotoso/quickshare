@@ -5,14 +5,20 @@ use tokio::{
     io::{AsyncWriteExt, BufWriter},
 };
 
-use crate::core::action_error::ActionError;
+use crate::{
+    core::action_error::ActionError, features::uploads::libs::upload_error_code::upload_error_code,
+};
 
 pub async fn write_field(field: &mut Field<'_>, file: File) -> Result<(u64, String), ActionError> {
     let mut writer = BufWriter::new(file);
     let mut hasher = Sha256::new();
     let mut size = 0u64;
 
-    while let Some(chunk) = field.chunk().await? {
+    while let Some(chunk) = field
+        .chunk()
+        .await
+        .map_err(|error| ActionError::logic(upload_error_code(&error)))?
+    {
         hasher.update(&chunk);
         size += chunk.len() as u64;
         writer

@@ -1,3 +1,4 @@
+pub mod constant_time_eq;
 pub mod describe_device;
 pub mod format_bytes;
 pub mod http_url;
