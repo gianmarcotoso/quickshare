@@ -12,7 +12,10 @@ pub async fn record_received_file(batch: &Batch, file: &ReceivedFile) -> Result<
     let device = describe_device(&file.uploader.user_agent);
 
     if !batch
-        .record_file(&received_file_log_entry(file, &size, &device), file.size)
+        .record_file(
+            &received_file_log_entry(file, &size, &device, batch.time_zone()),
+            file.size,
+        )
         .map_err(ActionError::internal)?
     {
         return Err(ActionError::NotFound(ErrorCode::BatchNotFound));

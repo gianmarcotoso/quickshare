@@ -4,6 +4,10 @@ Cambiamenti visibili a chi usa quickshare, dal più recente. Le versioni seguono
 
 ## [Non rilasciato]
 
+### Aggiunto
+
+- Si può scegliere nella configurazione il fuso orario dell'ora locale scritta accanto a quella UTC; senza scelta si usa quello del computer. Ogni registro dichiara nell'intestazione il fuso che usa, e tutte le sue righe lo rispettano.
+
 ### Corretto
 
 - Riprovare un file di cui non era stato possibile calcolare l'impronta ora la ricalcola, invece di restare per sempre in calcolo.

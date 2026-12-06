@@ -18,7 +18,8 @@ pub async fn create_batch(
 ) -> Result<Arc<Batch>, ActionError> {
     let started_at = Utc::now();
     let (id, directory) = create_batch_directory(state, started_at).await?;
-    let batch = Arc::new(Batch::open(id, directory).map_err(ActionError::internal)?);
+    let time_zone = state.config().time_zone;
+    let batch = Arc::new(Batch::open(id, directory, time_zone).map_err(ActionError::internal)?);
     let session = state.session();
     let device = describe_device(&uploader.user_agent);
 
@@ -27,10 +28,15 @@ pub async fn create_batch(
     let _ = writeln!(
         header,
         "session started:   {}",
-        log_timestamp(session.started_at())
+        log_timestamp(session.started_at(), time_zone)
     );
     let _ = writeln!(header, "session token:     {}", session.token());
-    let _ = writeln!(header, "batch started:     {}", log_timestamp(started_at));
+    let _ = writeln!(header, "time zone:         {time_zone}");
+    let _ = writeln!(
+        header,
+        "batch started:     {}",
+        log_timestamp(started_at, time_zone)
+    );
     let _ = writeln!(header, "device:            {device}");
     let _ = writeln!(header, "ip:                {}", uploader.ip);
     let _ = writeln!(header, "user agent:        {}", uploader.user_agent);

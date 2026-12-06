@@ -86,6 +86,7 @@ head -n -1 quickshare.log | sha256sum   # deve coincidere con l'ultima riga del 
 | `Storage.DataPath`            | `./data`             | dove creare le cartelle degli invii               |
 | `Upload.MaxBytes`             | `0`                  | dimensione massima di un file, `0` = nessun limite |
 | `Log.Level`                   | `info`               | livello di log del terminale                      |
+| `Log.TimeZone`                | fuso del sistema     | fuso IANA (es. `Europe/Rome`) dell'ora locale nei registri, dichiarato nell'intestazione |
 
 ## Sul telefono
 

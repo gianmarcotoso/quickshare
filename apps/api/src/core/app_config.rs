@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use chrono_tz::Tz;
 use config::Config;
 
 pub const DEFAULT_LOG_LEVEL: &str = "info";
@@ -14,6 +15,7 @@ pub struct AppConfig {
     pub max_upload_bytes: Option<u64>,
 
     pub log_level: String,
+    pub time_zone: Tz,
 }
 
 impl AppConfig {
@@ -51,6 +53,16 @@ impl AppConfig {
             .get_string("Log.Level")
             .unwrap_or_else(|_| DEFAULT_LOG_LEVEL.to_string());
 
+        let time_zone = match settings.get_string("Log.TimeZone") {
+            Ok(name) if !name.trim().is_empty() => name.trim().parse::<Tz>().map_err(|_| {
+                format!("Log.TimeZone must be an IANA time zone such as Europe/Rome, found {name}")
+            })?,
+            _ => iana_time_zone::get_timezone()
+                .ok()
+                .and_then(|name| name.parse().ok())
+                .unwrap_or(Tz::UTC),
+        };
+
         Ok(Self {
             bind,
             port,
@@ -60,6 +72,7 @@ impl AppConfig {
             max_upload_bytes,
 
             log_level,
+            time_zone,
         })
     }
 

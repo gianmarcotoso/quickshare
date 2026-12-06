@@ -42,7 +42,8 @@ pub async fn start(state: AppState) -> Result<(), Box<dyn std::error::Error>> {
         })?;
 
     tracing::info!(
-        started = %log_timestamp(session.started_at()),
+        started = %log_timestamp(session.started_at(), config.time_zone),
+        time_zone = %config.time_zone,
         token = %session.token(),
         folder = %config.data_path.display(),
         "session started"

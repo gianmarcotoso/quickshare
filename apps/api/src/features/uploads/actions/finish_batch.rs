@@ -11,7 +11,7 @@ pub async fn finish_batch(batch: &Batch) -> Result<(), ActionError> {
         .close(|files, bytes| {
             format!(
                 "[{}] batch closed: {files} files, {} ({bytes} bytes)\n",
-                log_timestamp(Utc::now()),
+                log_timestamp(Utc::now(), batch.time_zone()),
                 format_bytes(bytes)
             )
         })

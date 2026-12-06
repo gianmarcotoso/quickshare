@@ -101,8 +101,13 @@ Il percorso viene da `--config` o dalla variabile `QUICKSHARE_CONFIG` (default `
 | `Storage.DataPath` | `./data` | cartella dati |
 | `Upload.MaxBytes` | `0` | dimensione massima di un file in byte; `0` = nessun limite |
 | `Log.Level` | `info` | livello o direttive di filtro; `RUST_LOG`, se presente, ha la precedenza |
+| `Log.TimeZone` | fuso del sistema | fuso orario IANA (es. `Europe/Rome`) dell'ora locale scritta accanto a quella UTC nei registri e nel terminale |
 
-I valori sono controllati all'avvio: un `Server.Port` fuori da 0–65535 o un `Upload.MaxBytes` negativo fermano quickshare con un errore che nomina la chiave.
+I valori sono controllati all'avvio: un `Server.Port` fuori da 0–65535, un `Upload.MaxBytes` negativo o un `Log.TimeZone` che non è un fuso IANA fermano quickshare con un errore che nomina la chiave.
+
+#### Fuso orario
+
+Ogni istante è registrato e confrontato in UTC; il fuso serve solo a mostrare accanto l'ora locale. Si sceglie con `Log.TimeZone`; se la chiave manca o è vuota, quickshare legge una volta all'avvio il fuso IANA del sistema (UTC se non si riesce a determinarlo). Il fuso scelto compare nel terminale (`time_zone` nella riga `session started`) e nell'intestazione di ogni registro, ed è fissato nel lotto quando il lotto viene creato: tutte le righe di uno stesso registro usano lo stesso fuso. L'offset accanto a ogni ora segue l'ora legale di quel fuso nel momento indicato.
 
 `--bind` e `--port` hanno la precedenza su `Server.Bind` e `Server.Port`, così si può avviare sull'IP dell'hotspot senza toccare il file.
 
@@ -169,13 +174,14 @@ data/                              # Storage.DataPath
 
 ### Il registro del lotto
 
-`quickshare.log`, testo semplice. Gli orari sono in UTC seguiti dall'ora locale con il suo offset:
+`quickshare.log`, testo semplice. Gli orari sono in UTC seguiti dall'ora locale con il suo offset, nel fuso dichiarato nell'intestazione (vedi [Fuso orario](#configurazione-e-cli)):
 
 ```
 QuickShare 0.1.1 (3f2a9c1d0b7e)
 executable sha256: 9ae31d457817135390c6bce7ca824167d2dfff41d56ce5923493d28b0617695c
 session started:   2026-10-13T17:01:12Z (2026-10-13 19:01:12 +02:00)
 session token:     b2e92d97ff78fcba8396
+time zone:         Europe/Rome
 batch started:     2026-10-13T17:01:22Z (2026-10-13 19:01:22 +02:00)
 device:            smartphone · iPhone 17.5 · Safari 17.5
 ip:                10.42.0.23
@@ -195,7 +201,7 @@ user agent:        Mozilla/5.0 (iPhone; ...)
 log sha256 (all previous lines): c3c51f0c89cb39e22de8f116cc262848afbe3492b33dfd373b59587f4791f17c
 ```
 
-- L'intestazione riporta versione e commit del binario, l'hash dell'eseguibile in esecuzione, inizio e token della sessione, inizio del lotto e chi l'ha avviato.
+- L'intestazione riporta versione e commit del binario, l'hash dell'eseguibile in esecuzione, inizio e token della sessione, il fuso orario delle ore locali, inizio del lotto e chi l'ha avviato.
 - `original` compare solo se il file è stato rinominato. `device` è ricavato dallo user agent (crate `woothee`: categoria, sistema operativo, browser), `unknown` se non si riconosce nulla.
 - Un invio interrotto (rete, schermo bloccato, file oltre il limite durante lo stream) lascia una riga `upload not completed` e il file parziale viene cancellato.
 - Alla chiusura (dalla pagina a fine invio, oppure per tutti i lotti ancora aperti allo spegnimento) si scrive il riepilogo e, come ultima riga, lo SHA-256 di tutto ciò che precede, stampato anche nel terminale. Verifica: `head -n -1 quickshare.log | sha256sum`. Un lotto chiuso non accetta altri file (`ERR_BATCH_NOT_FOUND`).
@@ -385,7 +391,7 @@ Il controller di ripiego della feature `panel` serve la pagina inclusa. Con `all
 - `router_uploads_flow`
   - token assente o errato rifiutato, token valido accettato;
   - una cartella per lotto con il nome giusto;
-  - un file salvato con il suo hash e la sua voce di registro (intestazione con token e sessione, dimensione, dispositivo, IP, orari UTC e locali);
+  - un file salvato con il suo hash e la sua voce di registro (intestazione con token, sessione e fuso, dimensione, dispositivo, IP, orari UTC e locali che indicano lo stesso istante nel fuso configurato, `Asia/Kolkata` nei test);
   - la chiusura sigilla il registro con un hash verificabile delle righe precedenti, e il lotto non è più utilizzabile;
   - nomi duplicati numerati prima dell'estensione, anche con più estensioni o senza;
   - nomi ripuliti (percorsi Windows, caratteri riservati, solo punti, vuoti) e nomi lunghi accorciati conservando l'estensione;
@@ -397,7 +403,7 @@ Il controller di ripiego della feature `panel` serve la pagina inclusa. Con `all
 
 ### Test della configurazione
 
-`tests/config.rs` chiama `AppConfig::load` su un `config.ini` temporaneo: default quando il file manca, `Upload.MaxBytes = 0` come assenza di limite, `Server.Port` fuori intervallo e `Upload.MaxBytes` negativo rifiutati. `AppConfig::load` è il punto d'ingresso della configurazione; passare dal binario aggiungerebbe solo un processo da avviare.
+`tests/config.rs` chiama `AppConfig::load` su un `config.ini` temporaneo: default quando il file manca, `Upload.MaxBytes = 0` come assenza di limite, `Server.Port` fuori intervallo, `Upload.MaxBytes` negativo e `Log.TimeZone` non IANA rifiutati, `Log.TimeZone` letto per nome. `AppConfig::load` è il punto d'ingresso della configurazione; passare dal binario aggiungerebbe solo un processo da avviare.
 
 ## Pagina di invio
 

@@ -38,7 +38,7 @@ impl Drop for PartialFile {
 
         let _ = self.batch.append(&format!(
             "[{}] upload not completed, partial file deleted: {}\n\n",
-            log_timestamp(Utc::now()),
+            log_timestamp(Utc::now(), self.batch.time_zone()),
             self.original_name
         ));
     }

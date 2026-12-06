@@ -31,6 +31,7 @@ pub fn test_config(data: &TempDir) -> AppConfig {
         data_path: data.path().to_path_buf(),
         max_upload_bytes: Some(1024 * 1024),
         log_level: DEFAULT_LOG_LEVEL.to_string(),
+        time_zone: chrono_tz::Asia::Kolkata,
     }
 }
 

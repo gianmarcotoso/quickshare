@@ -22,6 +22,19 @@ fn a_missing_config_file_gives_the_defaults() {
 }
 
 #[test]
+fn the_time_zone_is_read_by_its_iana_name() {
+    assert_eq!(
+        load("[Log]\nTimeZone = Europe/Rome\n").unwrap().time_zone,
+        chrono_tz::Europe::Rome
+    );
+    assert!(
+        load("[Log]\nTimeZone = Mars/Olympus\n")
+            .err()
+            .is_some_and(|error| error.contains("Log.TimeZone"))
+    );
+}
+
+#[test]
 fn values_out_of_range_are_rejected() {
     assert!(
         load("[Server]\nPort = 70000\n")

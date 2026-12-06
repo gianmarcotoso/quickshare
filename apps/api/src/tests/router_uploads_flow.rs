@@ -94,6 +94,7 @@ async fn a_file_is_saved_in_the_batch_folder_with_its_hash() {
     assert!(log.contains("hello.txt"));
     assert!(log.contains(&sha256));
     assert!(log.contains("16 B (16 bytes)"));
+    assert!(log.contains("time zone:         Asia/Kolkata"), "{log}");
     assert!(
         log.lines()
             .find_map(|line| line.strip_prefix("batch started:     "))
@@ -325,11 +326,20 @@ fn is_log_timestamp(value: &str) -> bool {
     let Some((utc, local)) = value.split_once(' ') else {
         return false;
     };
+    let Some(local) = local
+        .strip_prefix('(')
+        .and_then(|local| local.strip_suffix(')'))
+    else {
+        return false;
+    };
 
-    chrono::DateTime::parse_from_rfc3339(utc).is_ok()
-        && utc.ends_with('Z')
-        && local.starts_with('(')
-        && local.ends_with(')')
-        && chrono::DateTime::parse_from_str(local.trim_matches(['(', ')']), "%Y-%m-%d %H:%M:%S %:z")
-            .is_ok()
+    match (
+        chrono::DateTime::parse_from_rfc3339(utc),
+        chrono::DateTime::parse_from_str(local, "%Y-%m-%d %H:%M:%S %:z"),
+    ) {
+        (Ok(utc_moment), Ok(local_moment)) => {
+            utc.ends_with('Z') && local.ends_with("+05:30") && utc_moment == local_moment
+        }
+        _ => false,
+    }
 }

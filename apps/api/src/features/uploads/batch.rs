@@ -5,11 +5,14 @@ use std::{
     sync::Mutex,
 };
 
+use chrono_tz::Tz;
+
 use crate::{features::uploads::constants::BATCH_LOG, libs::sha256_file::sha256_file};
 
 pub struct Batch {
     id: String,
     directory: PathBuf,
+    time_zone: Tz,
     log: Mutex<BatchLog>,
 }
 
@@ -27,7 +30,7 @@ pub struct BatchSummary {
 }
 
 impl Batch {
-    pub fn open(id: String, directory: PathBuf) -> std::io::Result<Self> {
+    pub fn open(id: String, directory: PathBuf, time_zone: Tz) -> std::io::Result<Self> {
         let file = OpenOptions::new()
             .create_new(true)
             .append(true)
@@ -36,6 +39,7 @@ impl Batch {
         Ok(Self {
             id,
             directory,
+            time_zone,
             log: Mutex::new(BatchLog {
                 file,
                 files: 0,
@@ -51,6 +55,10 @@ impl Batch {
 
     pub fn directory(&self) -> &Path {
         &self.directory
+    }
+
+    pub fn time_zone(&self) -> Tz {
+        self.time_zone
     }
 
     pub fn log_path(&self) -> PathBuf {
