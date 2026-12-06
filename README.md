@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img src="docs/assets/logo-light.svg" alt="quickshare" width="320">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" alt="quickshare" width="320">
   </picture>
 </p>
 
@@ -110,7 +110,7 @@ npm run build          # binario di produzione con la pagina inclusa
 
 Verifiche: `cargo test` e `cargo clippy --all-targets` in `apps/api`, `npx tsc -b` e `npm run lint` in `apps/web`.
 
-La documentazione tecnica è in [`docs/`](docs/): [architettura](docs/architecture.md), [server](docs/api.md), [pagina](docs/web.md), [storia delle decisioni](docs/ledger.md).
+La documentazione tecnica è in [DOCS.md](DOCS.md).
 
 Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
