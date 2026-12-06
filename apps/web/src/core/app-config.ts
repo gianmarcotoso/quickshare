@@ -10,4 +10,5 @@ export const AppConfig = {
 	ApiPath: '/api',
 	Version: readVersion(),
 	Token: readToken(),
+	Portal: window.location.pathname === '/portal',
 }

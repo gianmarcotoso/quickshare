@@ -44,12 +44,25 @@
   "language": {
     "select": "Seleziona lingua"
   },
+  "portal": {
+    "title": "Apri quickshare nel browser",
+    "description": "Questa finestra serve solo a collegarsi alla rete e non permette di inviare i file. Copia il link qui sotto e incollalo nella barra degli indirizzi di Safari o Chrome.",
+    "copy": "Copia il link",
+    "copiedTitle": "Link copiato",
+    "copiedDescription": "Chiudi questa finestra, apri Safari o Chrome e incolla il link nella barra degli indirizzi.",
+    "copyFailedTitle": "Il link non è stato copiato",
+    "copyFailedDescription": "Tieni premuto sul link per selezionarlo e copiarlo, poi incollalo nella barra degli indirizzi di Safari o Chrome.",
+    "acceptError": "La rete non ha registrato la copia del link: se il telefono si scollega dal Wi-Fi, ricollegalo e riapri questa pagina.",
+    "unavailableTitle": "Link non disponibile",
+    "unavailableDescription": "Il link della sessione non è disponibile: chiedi all'operatore il QR code della pagina."
+  },
   "errors": {
     "ERR_INTERNAL": "Errore inatteso del server",
     "ERR_FILE_MISSING": "Nessun file ricevuto",
     "ERR_FILE_TOO_LARGE": "Il file supera la dimensione massima consentita",
     "ERR_UPLOAD_INTERRUPTED": "L'invio si è interrotto",
     "ERR_INVALID_TOKEN": "Link non valido o scaduto: riapri la pagina dal QR code",
-    "ERR_BATCH_NOT_FOUND": "L'invio è già stato chiuso: ricarica i file"
+    "ERR_BATCH_NOT_FOUND": "L'invio è già stato chiuso: ricarica i file",
+    "ERR_PORTAL_DISABLED": "La pagina di accesso alla rete non è attiva: chiedi all'operatore il QR code della pagina"
   }
 }

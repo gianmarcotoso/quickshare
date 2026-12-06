@@ -44,12 +44,25 @@
   "language": {
     "select": "Select language"
   },
+  "portal": {
+    "title": "Open quickshare in the browser",
+    "description": "This window only connects the phone to the network and cannot send files. Copy the link below and paste it into the address bar of Safari or Chrome.",
+    "copy": "Copy the link",
+    "copiedTitle": "Link copied",
+    "copiedDescription": "Close this window, open Safari or Chrome and paste the link into the address bar.",
+    "copyFailedTitle": "The link was not copied",
+    "copyFailedDescription": "Press and hold the link to select and copy it, then paste it into the address bar of Safari or Chrome.",
+    "acceptError": "The network did not register the copied link: if the phone leaves the Wi-Fi, reconnect it and open this page again.",
+    "unavailableTitle": "Link not available",
+    "unavailableDescription": "The session link is not available: ask the operator for the QR code of the page."
+  },
   "errors": {
     "ERR_INTERNAL": "Unexpected server error",
     "ERR_FILE_MISSING": "No file received",
     "ERR_FILE_TOO_LARGE": "The file exceeds the maximum allowed size",
     "ERR_UPLOAD_INTERRUPTED": "The upload was interrupted",
     "ERR_INVALID_TOKEN": "Invalid or expired link: open the page again from the QR code",
-    "ERR_BATCH_NOT_FOUND": "The upload has already been closed: upload the files again"
+    "ERR_BATCH_NOT_FOUND": "The upload has already been closed: upload the files again",
+    "ERR_PORTAL_DISABLED": "The network access page is not active: ask the operator for the QR code of the page"
   }
 }
