@@ -34,6 +34,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 config.port = port;
             }
 
+            config.captive_portal = cli.captive_portal;
+
             init_logging(&config.log_level);
 
             let executable_sha256 = sha256_file(&std::env::current_exe()?)?;

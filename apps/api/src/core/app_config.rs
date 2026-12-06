@@ -16,6 +16,8 @@ pub struct AppConfig {
 
     pub log_level: String,
     pub time_zone: Tz,
+
+    pub captive_portal: bool,
 }
 
 impl AppConfig {
@@ -73,6 +75,8 @@ impl AppConfig {
 
             log_level,
             time_zone,
+
+            captive_portal: false,
         })
     }
 

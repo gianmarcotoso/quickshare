@@ -9,9 +9,12 @@ use utoipa::OpenApi;
 use crate::{
     app::state::AppState,
     core::app_config::API_PATH,
-    features::uploads::{
-        controllers::{batches as batches_controller, session as session_controller},
-        middlewares::require_token::require_token,
+    features::{
+        portal::controllers::portal as portal_controller,
+        uploads::{
+            controllers::{batches as batches_controller, session as session_controller},
+            middlewares::require_token::require_token,
+        },
     },
     openapi::{ApiDoc, OPENAPI_PATH},
 };
@@ -35,5 +38,8 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         .route("/batches/{id}/close", post(batches_controller::close))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token));
 
-    protected.route(OPENAPI_PATH, get(move || async move { Json(openapi) }))
+    protected
+        .route("/portal", get(portal_controller::get))
+        .route("/portal/accept", post(portal_controller::accept))
+        .route(OPENAPI_PATH, get(move || async move { Json(openapi) }))
 }

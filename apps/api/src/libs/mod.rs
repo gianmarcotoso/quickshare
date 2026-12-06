@@ -1,6 +1,7 @@
 pub mod constant_time_eq;
 pub mod describe_device;
 pub mod format_bytes;
+pub mod host_name;
 pub mod http_url;
 pub mod log_timestamp;
 pub mod network_urls;

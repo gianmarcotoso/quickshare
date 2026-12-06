@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     core::{app_config::AppConfig, session::Session},
-    features::uploads::open_batches::OpenBatches,
+    features::{portal::portal_clients::PortalClients, uploads::open_batches::OpenBatches},
 };
 
 #[derive(Clone)]
@@ -12,6 +12,7 @@ struct Inner {
     config: AppConfig,
     session: Session,
     batches: OpenBatches,
+    portal_clients: PortalClients,
 }
 
 impl AppState {
@@ -20,6 +21,7 @@ impl AppState {
             config,
             session,
             batches: OpenBatches::default(),
+            portal_clients: PortalClients::default(),
         }))
     }
 
@@ -33,5 +35,9 @@ impl AppState {
 
     pub fn batches(&self) -> &OpenBatches {
         &self.0.batches
+    }
+
+    pub fn portal_clients(&self) -> &PortalClients {
+        &self.0.portal_clients
     }
 }

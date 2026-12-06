@@ -32,12 +32,25 @@ pub fn test_config(data: &TempDir) -> AppConfig {
         max_upload_bytes: Some(1024 * 1024),
         log_level: DEFAULT_LOG_LEVEL.to_string(),
         time_zone: chrono_tz::Asia::Kolkata,
+        captive_portal: false,
     }
 }
 
 pub fn test_app() -> TestApp {
+    build_test_app(false)
+}
+
+pub fn portal_test_app() -> TestApp {
+    build_test_app(true)
+}
+
+fn build_test_app(captive_portal: bool) -> TestApp {
     let data = TempDir::new().unwrap();
-    let state = app::init(test_config(&data), "test-executable-sha256".to_string());
+    let config = AppConfig {
+        captive_portal,
+        ..test_config(&data)
+    };
+    let state = app::init(config, "test-executable-sha256".to_string());
     let router = router(state.clone()).layer(MockConnectInfo(SocketAddr::from((
         [192, 168, 1, 20],
         50000,

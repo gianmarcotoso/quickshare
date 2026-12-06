@@ -22,6 +22,12 @@ pub struct Cli {
     #[arg(long, help = "Listen port, overrides Server.Port")]
     pub port: Option<u16>,
 
+    #[arg(
+        long,
+        help = "Answer phones' connectivity checks with the page showing the session link"
+    )]
+    pub captive_portal: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }

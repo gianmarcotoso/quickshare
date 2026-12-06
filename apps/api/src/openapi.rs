@@ -5,8 +5,9 @@ use utoipa::{
 
 use crate::{
     core::error_code::{ErrorCode, ErrorDto},
-    features::uploads::controllers::{
-        batches as batches_controller, session as session_controller,
+    features::{
+        portal::controllers::portal as portal_controller,
+        uploads::controllers::{batches as batches_controller, session as session_controller},
     },
 };
 
@@ -20,6 +21,8 @@ pub const OPENAPI_PATH: &str = "/openapi.json";
         batches_controller::create,
         batches_controller::upload,
         batches_controller::close,
+        portal_controller::get,
+        portal_controller::accept,
     ),
     components(schemas(ErrorDto, ErrorCode)),
     modifiers(&SessionToken),

@@ -25,6 +25,7 @@ error_codes! {
     FileMissing => "ERR_FILE_MISSING",
     FileTooLarge => "ERR_FILE_TOO_LARGE",
     UploadInterrupted => "ERR_UPLOAD_INTERRUPTED",
+    PortalDisabled => "ERR_PORTAL_DISABLED",
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
