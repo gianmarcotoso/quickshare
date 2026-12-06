@@ -25,7 +25,6 @@
     "country-flag-icons": "^1.6.20",
     "hash-wasm": "^4.12.0",
     "i18next": "^26.3.5",
-    "localforage": "^1.10.0",
     "lucide-react": "^1.23.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

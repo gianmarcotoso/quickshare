@@ -21,6 +21,7 @@
     "retry": "Riprova (torna tra i file selezionati)",
     "batchError": "Impossibile avviare l'invio",
     "uploadError": "Invio non riuscito",
+    "closeError": "Il registro dell'invio non è stato chiuso: verrà sigillato alla chiusura di quickshare.",
     "uploaded_one": "{{count}} file inviato",
     "uploaded_other": "{{count}} file inviati",
     "partiallyUploaded": "Inviati {{uploaded}} file su {{total}}",

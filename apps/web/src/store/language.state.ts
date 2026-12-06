@@ -1,45 +1,32 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import i18next from 'i18next'
-import localforage from 'localforage'
+import { i18n } from '@/core/i18n'
+import { browserLanguage } from '@/lib/browser-language'
+import { initialLanguage, LANGUAGE_STORAGE_KEY } from '@/lib/initial-language'
+import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit'
 
 export type Language = 'it' | 'en'
 
-const DEFAULT_LANGUAGE: Language = window.navigator.language.startsWith('it') ? 'it' : 'en'
-
 export const languageState = createSlice({
 	name: 'language',
-	initialState: DEFAULT_LANGUAGE,
+	initialState: initialLanguage(),
 	reducers: {
-		set: (_state, action) => action.payload,
-		clear: () => DEFAULT_LANGUAGE,
+		set: (_state, action: PayloadAction<Language>) => action.payload,
 	},
 })
 
 const setLanguage = createAsyncThunk('language/setLanguage', async (language: Language, { dispatch }) => {
-	await localforage.setItem('language', language)
+	localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
+	await i18n.changeLanguage(language)
 	dispatch(languageState.actions.set(language))
 })
 
 const clearLanguage = createAsyncThunk('language/clearLanguage', async (_, { dispatch }) => {
-	await localforage.removeItem('language')
-
-	dispatch(languageState.actions.clear())
-})
-
-const loadLanguage = createAsyncThunk('language/loadLanguage', async (_, { dispatch }) => {
-	const language = await localforage.getItem<Language>('language')
-
-	if (language) {
-		dispatch(languageState.actions.set(language))
-		i18next.changeLanguage(language)
-	} else {
-		dispatch(languageState.actions.set(DEFAULT_LANGUAGE))
-		i18next.changeLanguage(DEFAULT_LANGUAGE)
-	}
+	localStorage.removeItem(LANGUAGE_STORAGE_KEY)
+	const language = browserLanguage()
+	await i18n.changeLanguage(language)
+	dispatch(languageState.actions.set(language))
 })
 
 export const LanguageActions = {
 	setLanguage,
 	clearLanguage,
-	loadLanguage,
 }

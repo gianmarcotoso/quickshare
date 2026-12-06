@@ -1,5 +1,6 @@
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
+import { initialLanguage } from '@/lib/initial-language'
 import en from '@/resources/locales/en.json'
 import it from '@/resources/locales/it.json'
 
@@ -8,7 +9,7 @@ const DefaultLocalizationConfig = {
 		it: { translation: it },
 		en: { translation: en },
 	},
-	lng: window.navigator.language.startsWith('it') ? 'it' : 'en',
+	lng: initialLanguage(),
 	fallbackLng: 'en',
 	interpolation: {
 		escapeValue: false,

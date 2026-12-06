@@ -31,6 +31,12 @@ export function useUploads() {
 		setFiles((current) => current.map((file) => (file.id === id ? { ...file, ...changes } : file)))
 	}
 
+	function updateHashing(file: File, changes: Partial<TrackedFile>) {
+		setFiles((current) =>
+			current.map((tracked) => (tracked.file === file && !tracked.hash ? { ...tracked, ...changes } : tracked)),
+		)
+	}
+
 	async function runHashing() {
 		if (isHashing.current) {
 			return
@@ -40,17 +46,13 @@ export function useUploads() {
 
 		try {
 			for (let item = hashQueue.current.shift(); item; item = hashQueue.current.shift()) {
-				const { id, file } = item
+				const { file } = item
 
 				try {
-					const hash = await computeSha256(file, (hashProgress) => update(id, { hashProgress }))
-					setFiles((current) =>
-						current.map((tracked) =>
-							tracked.file === file && !tracked.hash ? { ...tracked, hash, hashProgress: 1 } : tracked,
-						),
-					)
+					const hash = await computeSha256(file, (hashProgress) => updateHashing(file, { hashProgress }))
+					updateHashing(file, { hash, hashProgress: 1 })
 				} catch {
-					update(id, { hashFailed: true })
+					updateHashing(file, { hashFailed: true })
 				}
 			}
 		} finally {
@@ -84,8 +86,15 @@ export function useUploads() {
 	}
 
 	function retry(failed: TrackedFile) {
+		const copy = trackFile(failed.file, failed.hash)
+
 		update(failed.id, { retried: true })
-		setFiles((current) => [...current, trackFile(failed.file, failed.hash)])
+		setFiles((current) => [...current, failed.hashFailed ? copy : { ...copy, hashProgress: failed.hashProgress }])
+
+		if (failed.hashFailed) {
+			hashQueue.current.push(copy)
+			void runHashing()
+		}
 	}
 
 	async function upload() {
@@ -132,7 +141,7 @@ export function useUploads() {
 				}
 			}
 		} finally {
-			await closeBatch(batchId).catch(() => undefined)
+			await closeBatch(batchId).catch((error: unknown) => toast.error(errorMessage(error, t('uploads.closeError'))))
 			setBatches((current) => current.map((batch) => (batch.id === batchId ? { ...batch, isUploading: false } : batch)))
 		}
 

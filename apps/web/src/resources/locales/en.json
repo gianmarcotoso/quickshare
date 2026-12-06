@@ -21,6 +21,7 @@
     "retry": "Retry (moves it back to the selected files)",
     "batchError": "Cannot start the upload",
     "uploadError": "Upload failed",
+    "closeError": "The upload log was not closed: it will be sealed when quickshare stops.",
     "uploaded_one": "{{count}} file sent",
     "uploaded_other": "{{count}} files sent",
     "partiallyUploaded": "{{uploaded}} of {{total}} files sent",
