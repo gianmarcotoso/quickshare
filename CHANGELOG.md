@@ -6,6 +6,7 @@ Cambiamenti visibili a chi usa quickshare, dal più recente. Le versioni seguono
 
 ### Aggiunto
 
+- Appena il telefono si collega all'hotspot si apre da solo una pagina con il link per inviare i file e un pulsante per copiarlo, da aprire poi in Safari o Chrome: non serve più inquadrare il QR code.
 - Si può scegliere nella configurazione il fuso orario dell'ora locale scritta accanto a quella UTC; senza scelta si usa quello del computer. Ogni registro dichiara nell'intestazione il fuso che usa, e tutte le sue righe lo rispettano.
 
 ### Corretto
@@ -17,6 +18,7 @@ Cambiamenti visibili a chi usa quickshare, dal più recente. Le versioni seguono
 
 ### Modificato
 
+- Lo script di avvio funziona solo con l'hotspot di quickshare attivo e non ripiega più sulla rete a cui il computer è collegato.
 - La lingua scelta nella pagina viene ricordata in un modo diverso: una scelta fatta con una versione precedente viene dimenticata una volta e la pagina riparte nella lingua del browser.
 
 ## [0.1.1] — 2026-10-22

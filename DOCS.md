@@ -30,7 +30,7 @@ Un'installazione è un binario (con la pagina web inclusa), un `config.ini` faco
 
 - **Server** (`apps/api`, crate Rust `quickshare`): server HTTP con Axum e una piccola CLI. Serve la pagina, espone un'API protetta da token per creare i lotti e ricevere i file, e scrive file e registri su disco. Vedi [Server](#server).
 - **Pagina** (`apps/web`, React + TypeScript + Vite): la pagina di invio. Il suo build (`apps/web/dist`) è incluso nel binario. Calcola l'hash di ogni file nel browser, invia i file uno alla volta e confronta il suo hash con quello restituito dal server. Vedi [Pagina di invio](#pagina-di-invio).
-- **Script** (`scripts/`): `hotspot.sh` crea un hotspot WPA3 con NetworkManager, `serve.sh` avvia quickshare aprendo la porta su firewalld per la durata della sessione. Il binario non modifica mai il sistema. Vedi [Rete](#rete).
+- **Script** (`scripts/`): `hotspot.sh` crea un hotspot WPA3 con NetworkManager, con il DNS che fa partire il captive portal; `serve.sh` avvia quickshare sull'hotspot aprendo su firewalld, per la durata della sessione, la sua porta e l'inoltro della porta 80. quickshare gira sempre su questo hotspot. Il binario non modifica mai il sistema. Vedi [Rete](#rete).
 
 Il workspace npm (`apps/*`) tiene insieme le due app:
 
@@ -45,10 +45,11 @@ Il workspace npm (`apps/*`) tiene insieme le due app:
 
 ### Una sessione tipica
 
-1. `scripts/hotspot.sh start`: il cliente inquadra il QR del Wi-Fi.
-2. `scripts/serve.sh`: quickshare ascolta sull'IP dell'hotspot e stampa l'URL della pagina, con il token di sessione, e il suo QR code.
-3. Il cliente lo inquadra, sceglie i file e preme Carica: la pagina crea un lotto, invia i file e chiude il lotto, che sigilla il suo registro.
-4. Ctrl+C ferma quickshare (i lotti aperti vengono sigillati), poi `scripts/hotspot.sh stop`.
+1. `scripts/hotspot.sh start`: il cliente inquadra il QR del Wi-Fi e si collega.
+2. `scripts/serve.sh`: quickshare ascolta sull'IP dell'hotspot con il captive portal, e stampa anche l'URL della pagina con il token di sessione e il suo QR code.
+3. Il telefono del cliente apre da solo la finestra del captive portal con il link della sessione: il cliente lo copia e lo apre in Safari o Chrome (in alternativa inquadra il QR del terminale).
+4. Il cliente sceglie i file e preme Carica: la pagina crea un lotto, invia i file e chiude il lotto, che sigilla il suo registro.
+5. Ctrl+C ferma quickshare (i lotti aperti vengono sigillati), poi `scripts/hotspot.sh stop`.
 
 ### Verifiche prima di chiudere un lavoro
 
@@ -74,8 +75,10 @@ Come si configura quickshare, come si usa su un portatile con l'hotspot, cosa sc
 ### In breve
 
 ```
-quickshare [--config <percorso>] [--bind <ip>] [--port <porta>]   # avvia il server
-scripts/serve.sh [stesse opzioni]   # lo avvia aprendo e poi richiudendo la porta su firewalld
+scripts/hotspot.sh start [interfaccia] [--wpa2]   # hotspot WPA3 con il DNS del captive portal
+scripts/serve.sh [--config <file>] [--port <porta>]   # avvia quickshare sull'hotspot con il captive portal
+quickshare [--config <percorso>] [--bind <ip>] [--port <porta>] [--captive-portal]   # il server, da solo
+scripts/hotspot.sh stop             # spegne l'hotspot e toglie il DNS del captive portal
 quickshare --version                # versione e commit, es. 0.1.1 (3f2a9c1d0b7e)
 quickshare init                     # scrive un config.ini dal template (non sovrascrive)
 quickshare openapi                  # stampa lo spec OpenAPI su stdout
@@ -87,7 +90,9 @@ I percorsi HTTP sono fissi, perché c'è una sola pagina e nessun motivo di mont
 | --- | --- |
 | `/api/...` | API protetta da token, vedi [Endpoint](#endpoint-ed-errori) |
 | `/api/openapi.json` | spec OpenAPI (senza token) |
+| `/portal` | la pagina di ingresso del captive portal |
 | `/`, `/{*path}` | la pagina (SPA): file inclusi nel binario, con ripiego su `index.html` |
+| qualunque percorso con un altro `Host` | con `--captive-portal`, risposta ai controlli di connettività dei telefoni |
 
 ## Configurazione e CLI
 
@@ -109,36 +114,42 @@ I valori sono controllati all'avvio: un `Server.Port` fuori da 0–65535, un `Up
 
 Ogni istante è registrato e confrontato in UTC; il fuso serve solo a mostrare accanto l'ora locale. Si sceglie con `Log.TimeZone`; se la chiave manca o è vuota, quickshare legge una volta all'avvio il fuso IANA del sistema (UTC se non si riesce a determinarlo). Il fuso scelto compare nel terminale (`time_zone` nella riga `session started`) e nell'intestazione di ogni registro, ed è fissato nel lotto quando il lotto viene creato: tutte le righe di uno stesso registro usano lo stesso fuso. L'offset accanto a ogni ora segue l'ora legale di quel fuso nel momento indicato.
 
-`--bind` e `--port` hanno la precedenza su `Server.Bind` e `Server.Port`, così si può avviare sull'IP dell'hotspot senza toccare il file.
+### Opzioni da riga di comando
+
+- `--bind` e `--port` hanno la precedenza su `Server.Bind` e `Server.Port`.
+- `--captive-portal` attiva il captive portal: quickshare risponde ai controlli di connettività dei telefoni con la pagina di ingresso (vedi [Rete](#rete)). Senza questa opzione quickshare ignora quei controlli e `/api/portal` risponde `ERR_PORTAL_DISABLED`.
+
+`scripts/serve.sh` passa sempre `--bind` con l'IP dell'hotspot e `--captive-portal`: è il modo previsto di avviare quickshare. Lanciare il binario direttamente serve allo sviluppo.
 
 #### Perché Bind ascolta su loopback
 
-Esporre il server sulla rete è una scelta esplicita. Conviene l'IP dell'hotspot e non `0.0.0.0`: sul portatile ci sono altre interfacce (Docker, VPN) e solo con un IP preciso `scripts/serve.sh` sa in quale zona del firewall aprire la porta. Se l'hotspot non è attivo l'avvio fallisce con un messaggio esplicito, che distingue una porta già occupata da un indirizzo inesistente.
+Esporre il server sulla rete è una scelta esplicita, che fa `scripts/serve.sh` passando l'IP dell'hotspot: mai `0.0.0.0`, perché sul portatile ci sono altre interfacce (Docker, VPN) e il server deve essere raggiungibile solo dall'hotspot. Se l'indirizzo non esiste l'avvio fallisce con un messaggio esplicito, che distingue una porta già occupata da un indirizzo inesistente.
 
 ### Sessione e token
 
-Ogni avvio è una **sessione**, con un token casuale (10 byte, esadecimale) generato all'avvio e mai salvato. Tutte le chiamate API tranne lo spec richiedono `Authorization: Bearer <token>`; il confronto avviene in tempo costante. La pagina legge il token dal parametro `t` dell'URL stampato nel terminale, accanto al suo QR code (nero su bianco con i colori ANSI, così si legge con qualunque tema del terminale). Senza token, o con il token di un avvio precedente, la pagina mostra "Link non valido".
+Ogni avvio è una **sessione**, con un token casuale (10 byte, esadecimale) generato all'avvio e mai salvato. Tutte le chiamate API tranne lo spec e quelle del captive portal richiedono `Authorization: Bearer <token>`; il confronto avviene in tempo costante. La pagina legge il token dal parametro `t` dell'URL, che il cliente riceve dalla pagina di ingresso del captive portal o dal QR code stampato nel terminale (nero su bianco con i colori ANSI, così si legge con qualunque tema del terminale). Senza token, o con il token di un avvio precedente, la pagina mostra "Link non valido".
 
-Il token impedisce a chi è sull'hotspot senza il link di caricare file; la password del Wi-Fi resta la prima barriera.
+La barriera d'accesso è la password del Wi-Fi; il token separa le sessioni che si succedono sullo stesso hotspot, così un telefono rimasto collegato da una sessione precedente non invia file in quella nuova.
 
 ### Terminale
 
-`tracing` su stderr, orari in UTC (`2026-10-13T17:01:22Z`), senza target. All'avvio: versione con commit e hash dell'eseguibile, inizio e token della sessione, indirizzo di ascolto, poi per ogni indirizzo raggiungibile l'URL con il token e il suo QR code (con `0.0.0.0` uno per interfaccia IPv4, esclusi loopback e interfacce virtuali come `docker*`, `br-*`, `veth*`). Durante la sessione: `batch started` (cartella, dispositivo, IP), `file received` per ogni file, `upload not completed` per gli invii interrotti, `batch closed` con numero di file, dimensione e hash del registro. Le richieste HTTP sono loggate a livello `debug`.
+`tracing` su stderr, orari in UTC (`2026-10-13T17:01:22Z`), senza target. All'avvio: versione con commit e hash dell'eseguibile, inizio e token della sessione, indirizzo di ascolto, poi per ogni indirizzo raggiungibile l'URL con il token e il suo QR code (con `0.0.0.0` uno per interfaccia IPv4, esclusi loopback e interfacce virtuali come `docker*`, `br-*`, `veth*`). Durante la sessione: `batch started` (cartella, dispositivo, IP), `file received` per ogni file, `upload not completed` per gli invii interrotti, `batch closed` con numero di file, dimensione e hash del registro, `captive portal accepted` con l'IP di un dispositivo che ha copiato il link dalla pagina di ingresso. Le richieste HTTP sono loggate a livello `debug`.
 
 ## Rete
 
-quickshare è pensato per un portatile che offre un proprio hotspot Wi-Fi. Due script Linux, distribuiti accanto al binario nell'archivio Linux, gestiscono le parti che dipendono dalla postazione; il binario non esegue mai `sudo` e non modifica il sistema.
+quickshare gira sempre su un hotspot Wi-Fi offerto dal portatile. Due script Linux, distribuiti accanto al binario nell'archivio Linux, gestiscono le parti che dipendono dalla postazione: l'hotspot con la sua risoluzione dei nomi, e il firewall. Il binario non esegue mai `sudo` e non modifica il sistema.
 
 ### Hotspot
 
-`scripts/hotspot.sh start [interfaccia] [--wpa2] | stop | stato` crea con NetworkManager una connessione `quickshare-hotspot` in modalità access point (2,4 GHz, IPv4 condiviso, IPv6 disattivato) sulla prima interfaccia Wi-Fi o su quella indicata. L'SSID è `QUICKSHARE` (o `QUICKSHARE_SSID`); la password è fatta di due parole italiane separate da un trattino (es. `barca-riccio`, scelte a caso tra 115 con `/dev/urandom`), facile da dettare.
+`scripts/hotspot.sh start [interfaccia] [--wpa2] | stop | stato` crea con NetworkManager una connessione `quickshare-hotspot` in modalità access point (2,4 GHz, IPv4 condiviso, IPv6 disattivato) sulla prima interfaccia Wi-Fi o su quella indicata. L'SSID è `QUICKSHARE` (o `QUICKSHARE_SSID`); l'IP dell'hotspot è `10.42.0.1` (o `QUICKSHARE_HOTSPOT_IP`), fissato nella connessione. La password è fatta di due parole italiane separate da un trattino (es. `barca-riccio`, scelte a caso tra 115 con `/dev/urandom`), facile da dettare, e cambia a ogni avvio.
 
-Stampa SSID, password, sicurezza, IP, il comando di avvio (`scripts/serve.sh`, che userà da solo l'IP dell'hotspot) e, se c'è `qrencode`, il QR code per collegarsi al Wi-Fi.
+Stampa SSID, password, sicurezza, IP, il comando di avvio (`scripts/serve.sh`) e, se c'è `qrencode`, il QR code per collegarsi al Wi-Fi.
 
-- Serve `dnsmasq` installato: NetworkManager lo usa per il DHCP della connessione condivisa, e senza l'attivazione fallisce con "IP configuration could not be reserved". Lo script lo controlla prima di partire.
-- Non serve `sudo`: NetworkManager autorizza l'utente della sessione.
-- Avviando l'hotspot la scheda Wi-Fi lascia la rete attuale; `stop` elimina la connessione e NetworkManager torna alla rete abituale. NetworkManager assegna di solito lo stesso IP, `10.42.0.1`.
-- La connessione si crea con `nmcli con add`, che permette di scegliere sicurezza, PMF e cifrari.
+- Serve `dnsmasq` installato: NetworkManager lo usa per il DHCP e il DNS della connessione condivisa, e senza l'attivazione fallisce con "IP configuration could not be reserved". Lo script lo controlla prima di partire.
+- Prima di attivare la connessione lo script scrive con `sudo` la regola `address=/#/<IP dell'hotspot>` in `/etc/NetworkManager/dnsmasq-shared.d/quickshare-portal.conf`: il DNS dell'hotspot risolve qualunque nome sull'IP dell'hotspot, ed è ciò che fa partire il captive portal. `stop`, e un'attivazione fallita, tolgono il file. La regola vale per le connessioni condivise di NetworkManager attivate mentre il file esiste; il DNS del portatile non cambia.
+- Il resto non richiede `sudo`: NetworkManager autorizza l'utente della sessione.
+- Avviando l'hotspot la scheda Wi-Fi lascia la rete attuale; `stop` elimina la connessione e NetworkManager torna alla rete abituale.
+- La connessione si crea con `nmcli con add`, che permette di scegliere sicurezza, PMF, cifrari e indirizzo.
 
 #### Sicurezza del Wi-Fi
 
@@ -146,15 +157,28 @@ Di default l'hotspot è **WPA3-Personal (SAE)** con PMF obbligatorio, solo RSN/C
 
 Se la scheda non riesce ad attivare SAE in modalità access point, lo script ripiega su WPA2 e lo segnala; `--wpa2` lo forza per i telefoni senza WPA3 (indicativamente prima di iOS 13 e Android 10). Il QR del Wi-Fi in WPA3 è `WIFI:T:WPA;R:1;…`: `R:1` è il "transition disable" del formato Wi-Fi Alliance e indica ai telefoni che lo capiscono di usare SAE; gli altri lo ignorano.
 
-### Firewall
+### Captive portal
 
-`scripts/serve.sh [--config <file>] [--bind <ip>] [--port <porta>]` avvia quickshare con le stesse opzioni.
+Appena si collega a un Wi-Fi, un telefono controlla se c'è internet chiedendo in HTTP un indirizzo noto (`captive.apple.com/hotspot-detect.html` su iOS e macOS, `connectivitycheck.gstatic.com/generate_204` su Android, `www.msftconnecttest.com/connecttest.txt` su Windows). Se la risposta non è quella attesa, apre da solo una finestra con la pagina ricevuta.
 
-- **IP di ascolto.** Senza `--bind` lo script lo trova da solo e lo passa a quickshare come `--bind`: prima l'IP della connessione `quickshare-hotspot` se è attiva (`nmcli -g IP4.ADDRESS`), altrimenti l'IP sorgente della rotta di default (`ip route get 1.1.1.1`), cioè la rete a cui la macchina è collegata. Stampa quale ha scelto e perché; se non trova nulla si ferma. `Server.Bind` viene quindi ignorato quando si usa lo script; la porta viene da `--port`, poi da `Server.Port`, poi `3030`.
-- **Porta.** Se firewalld è attivo e l'IP non è di loopback, lo script trova l'interfaccia con quell'IP e la sua zona (`firewall-cmd --get-zone-of-interface`, o la zona di default) e apre la porta solo in quella zona e solo a runtime (`sudo firewall-cmd --zone=<zona> --add-port=<porta>/tcp`, senza `--permanent`). Quando quickshare termina (Ctrl+C) un `trap` su `EXIT` la richiude. Una porta già aperta non viene toccata; con `--bind 0.0.0.0` non apre nulla e lo segnala.
+Sull'hotspot di quickshare quella richiesta arriva al portatile: il DNS dell'hotspot risolve il nome sull'IP dell'hotspot, e `serve.sh` inoltra la porta 80 a quella di quickshare. quickshare, avviato con `--captive-portal`, risponde con un redirect alla pagina di ingresso `/portal`, che mostra il link della sessione con il pulsante **Copia il link** e l'istruzione di aprirlo in Safari o Chrome. La finestra del captive portal è un browser limitato, non adatto a scegliere i file e a inviarli: per questo la pagina di ingresso non carica nulla e rimanda al browser vero.
+
+Quando il cliente preme Copia il link, il suo dispositivo viene ricordato: da quel momento quickshare risponde ai suoi controlli come farebbe internet, così la finestra si chiude con "Fine" senza che il telefono lasci il Wi-Fi. L'elenco dei dispositivi vale per la sessione e riparte da vuoto a ogni avvio di quickshare, insieme al token. I dettagli lato server sono in [Endpoint ed errori](#endpoint-ed-errori).
+
+Con il captive portal il link con il token arriva a chiunque si colleghi all'hotspot: la barriera d'accesso è la password del Wi-Fi, nuova a ogni avvio dell'hotspot e dettata al cliente. Il token resta e separa le sessioni che si succedono sullo stesso hotspot: un telefono rimasto collegato da una sessione precedente non può inviare file in quella nuova senza ripassare dalla pagina di ingresso.
+
+### Avvio e firewall
+
+`scripts/serve.sh [--config <file>] [--port <porta>]` avvia quickshare sull'hotspot con il captive portal, passandogli le stesse opzioni più `--bind <IP dell'hotspot> --captive-portal`.
+
+- **IP di ascolto.** È sempre l'IP della connessione `quickshare-hotspot` (`nmcli -g IP4.ADDRESS`); se l'hotspot non è attivo lo script si ferma e indica di avviarlo con `scripts/hotspot.sh start`. `--bind` non è ammesso e `Server.Bind` viene ignorato. La porta viene da `--port`, poi da `Server.Port`, poi `3030`.
+- **Firewall.** Se firewalld è attivo, lo script trova l'interfaccia dell'hotspot e la sua zona (`firewall-cmd --get-zone-of-interface`, o la zona di default) e, solo in quella zona e solo a runtime (senza `--permanent`):
+  - apre la porta di quickshare (`--add-port=<porta>/tcp`);
+  - inoltra la porta 80 a quella di quickshare (`--add-forward-port=port=80:proto=tcp:toport=<porta>`), dove arrivano i controlli dei telefoni.
+  Quando quickshare termina (Ctrl+C) un `trap` su `EXIT` toglie entrambe le regole; una regola che c'era già non viene toccata. Senza firewalld lo script avvisa che la porta 80 non viene inoltrata e che il captive portal non si apre da solo: il link resta raggiungibile dal QR code del terminale.
 - Il binario si prende da `QUICKSHARE_BIN`, altrimenti dalla cartella dello script, poi `quickshare` nel `PATH`, poi `./quickshare`.
 
-Una regola runtime sopravvissuta a un crash sparisce comunque al riavvio di firewalld.
+Una regola runtime sopravvissuta a un crash sparisce comunque al riavvio di firewalld; un file del DNS rimasto dopo un crash dell'hotspot sparisce al successivo `scripts/hotspot.sh stop`.
 
 ## Lotti e registri
 
@@ -285,6 +309,10 @@ src/
     panel/                      # la pagina inclusa nel binario
       controllers/, libs/, constants.rs
       panel_assets.rs           # file inclusi e index.html preparato una volta sola
+    portal/                     # captive portal: controlli di connettività e pagina di ingresso
+      actions/, controllers/, dtos/, libs/, constants.rs
+      middlewares/captive_portal.rs
+      portal_clients.rs         # dispositivi che hanno copiato il link (ciclo di vita)
     uploads/                    # lotti e ricezione dei file
       actions/                  # una funzione per file
       controllers/, dtos/, types/, constants.rs
@@ -300,7 +328,7 @@ src/
 ### Livelli
 
 - `core/` è infrastruttura e non dipende da nessuna feature. La sessione contiene solo ciò che identifica un avvio: token, ora di inizio, hash dell'eseguibile.
-- `app/state.rs` tiene lo stato dell'applicazione dietro un solo `Arc`, così clonarlo (Axum lo fa per ogni layer ed extractor) costa un incremento di contatore. Contiene la configurazione, la sessione e il registro dei lotti aperti della feature `uploads`.
+- `app/state.rs` tiene lo stato dell'applicazione dietro un solo `Arc`, così clonarlo (Axum lo fa per ogni layer ed extractor) costa un incremento di contatore. Contiene la configurazione, la sessione, il registro dei lotti aperti della feature `uploads` e quello dei dispositivi del captive portal della feature `portal`.
 - Le **azioni** sono `async fn nome(…) -> Result<T, ActionError>`, una per file, e ricevono `&AppState` quando servono configurazione, sessione o lotti aperti. Sono l'unico codice che costruisce un `ActionError`.
 - I **controller** estraggono l'input, chiamano una sola azione e trasformano il risultato in risposta. IP e user agent arrivano con l'extractor `Uploader` (`FromRequestParts`, da `ConnectInfo` e dall'header `User-Agent`).
 - Le **lib** sono funzioni pure, una per file: in `features/<feature>/libs/` quando appartengono a un dominio, in `src/libs/` quando sono generiche (nomi di file, formattazione dei byte, orari, URL, confronto in tempo costante, disegno del QR).
@@ -310,7 +338,7 @@ src/
 
 ### Endpoint
 
-Tutti gli endpoint richiedono `Authorization: Bearer <token>`, tranne `GET /api/openapi.json`. Il middleware `require_token` confronta il token in tempo costante e risponde da sé `401` con `ERR_INVALID_TOKEN`, perché è un controllo di solo trasporto.
+Tutti gli endpoint richiedono `Authorization: Bearer <token>`, tranne `GET /api/openapi.json` e i due del captive portal. Il middleware `require_token` confronta il token in tempo costante e risponde da sé `401` con `ERR_INVALID_TOKEN`, perché è un controllo di solo trasporto.
 
 | Endpoint | Effetto |
 | --- | --- |
@@ -318,8 +346,21 @@ Tutti gli endpoint richiedono `Authorization: Bearer <token>`, tranne `GET /api/
 | `POST /api/batches` | crea il lotto (cartella e intestazione del registro), `201` con `BatchDto { id }` |
 | `POST /api/batches/{id}/files` | `multipart/form-data` con il campo `file`, un file per richiesta; `201` con `ReceivedFileDto` (`name` effettivo su disco, `size`, `sha256`) |
 | `POST /api/batches/{id}/close` | chiude il lotto e sigilla il registro con il suo hash, `204` |
+| `GET /api/portal` | senza token; con il captive portal attivo `200` con `PortalDto { url }`, il link della sessione (`http://<bind>:<porta>/?t=<token>`) |
+| `POST /api/portal/accept` | senza token; ricorda l'IP del dispositivo che ha copiato il link, `204` |
 
 I lotti aperti stanno in memoria, indicizzati per id (il nome della cartella): un id che non è un lotto aperto dà `404`, quindi un id non diventa mai un percorso su disco.
+
+### Captive portal
+
+La feature `portal` risponde ai controlli di connettività dei telefoni quando quickshare è avviato con `--captive-portal` (vedi [Rete](#rete)).
+
+- Il middleware `captive_portal` avvolge tutto il router. Una richiesta il cui header `Host` non è l'indirizzo di ascolto (`Server.Bind`, senza la porta) è un controllo di connettività o una richiesta di un'app verso internet. Se il dispositivo non ha ancora copiato il link riceve `303` verso `http://<bind>:<porta>/portal`; se l'ha copiato riceve la risposta che il sistema operativo si aspetta da internet: la pagina `Success` di Apple per `/hotspot-detect.html` e `/library/test/success.html`, `Microsoft Connect Test` e `Microsoft NCSI` per i controlli di Windows (lib `connectivity_check_body`), `204` per tutto il resto, compreso `generate_204` di Android. Le richieste con il proprio `Host`, o senza `Host`, passano oltre.
+- `PortalClients`, componente con ciclo di vita della feature tenuto in `AppState`, è l'insieme degli IP che hanno copiato il link; vale per la sessione e riparte vuoto a ogni avvio.
+- `/portal` è servito dalla pagina inclusa come ogni altro percorso senza estensione; la pagina riconosce il percorso e mostra la pagina di ingresso al posto di quella di invio.
+- Senza `--captive-portal` il middleware lascia passare tutto e i due endpoint rispondono `404` con `ERR_PORTAL_DISABLED`.
+
+### Spec OpenAPI
 
 Ogni handler ha un `#[utoipa::path]` con `operation_id` (la funzione del client generato) e `tag` (il file del client generato) ed è elencato in `openapi.rs`; lo spec è servito su `/api/openapi.json` con `/api` come server.
 
@@ -334,6 +375,7 @@ I codici stanno in `core/error_code.rs`; il corpo è `{ "code": "ERR_..." }`. Og
 | `ERR_FILE_MISSING` | 400 | nessun campo `file` nella richiesta |
 | `ERR_UPLOAD_INTERRUPTED` | 400 | lo stream multipart si è interrotto |
 | `ERR_FILE_TOO_LARGE` | 400 | il file supera `Upload.MaxBytes` |
+| `ERR_PORTAL_DISABLED` | 404 | endpoint del captive portal con quickshare avviato senza `--captive-portal` |
 | `ERR_INTERNAL` | 500 | errore di I/O; la causa è loggata come `error` e non esce mai dal server |
 
 `ActionError` ha tre varianti: `NotFound(ErrorCode)` (404), `LogicViolation(ErrorDto)` (400, costruita con `ActionError::logic(codice)`) e `Internal(ErrorDto)` (500, costruita con `ActionError::internal(causa)`, che logga la causa). Un file oltre il limite è un input valido rifiutato dalla regola configurata, quindi una violazione logica; la lib della feature `upload_error_code` distingue il superamento del limite del corpo (`ERR_FILE_TOO_LARGE`) da ogni altra interruzione dello stream (`ERR_UPLOAD_INTERRUPTED`), e le azioni che leggono il multipart costruiscono l'errore a partire da lì.
@@ -400,6 +442,11 @@ Il controller di ripiego della feature `panel` serve la pagina inclusa. Con `all
   - invio interrotto rifiutato con `ERR_UPLOAD_INTERRUPTED`, file parziale cancellato e annotato nel registro;
   - dimensioni nel registro con unità binarie, dispositivo non riconosciuto registrato come `unknown`.
 - `router_panel`: spec OpenAPI servito, `404` per percorsi API sconosciuti e asset mancanti.
+- `router_portal` (con `portal_test_app`, che attiva il captive portal):
+  - senza captive portal i controlli di connettività non vengono intercettati e gli endpoint del portale rispondono `ERR_PORTAL_DISABLED`;
+  - i controlli di iOS, Android e Windows ricevono il redirect alla pagina di ingresso finché il dispositivo non copia il link, poi la risposta che si aspettano da internet;
+  - `GET /api/portal` restituisce il link con il token della sessione;
+  - le richieste a quickshare con il suo indirizzo passano oltre.
 
 ### Test della configurazione
 
@@ -421,6 +468,8 @@ src/
   main.tsx, index.css
   app/
     root.tsx                         # provider: QueryClient, tema, Redux, toaster
+    features/portal/
+      portal.page.tsx                # pagina di ingresso del captive portal (/portal)
     features/uploads/
       uploads.page.tsx               # controllo del token, zona di scelta, selezione, lotti
       components/                    # file-drop-zone, selection-panel, batch-panel, file-card,
@@ -441,6 +490,12 @@ src/
 ### Token e versione
 
 `AppConfig.Token` è il parametro `t` dell'URL; l'istanza axios lo manda come `Authorization: Bearer`. All'apertura la pagina chiama `GET /session` (`useCheckSession`): finché risponde mostra uno spinner, e se fallisce mostra "Link non valido" al posto della pagina. `AppConfig.Version` viene dal meta `quickshare-version` che il server inserisce in `index.html`.
+
+### Pagina di ingresso del captive portal
+
+Quando il percorso è `/portal` (`AppConfig.Portal`), `root.tsx` mostra la pagina di ingresso al posto di quella di invio. È la pagina che il telefono apre da solo nella finestra del captive portal (vedi [Rete](#rete)): chiede il link della sessione con `useGetPortal`, lo mostra selezionabile e spiega di aprirlo in Safari o Chrome, perché la finestra del captive portal non è adatta a scegliere e inviare file.
+
+Il pulsante **Copia il link** copia il link e chiama `acceptPortal`, che fa rispondere "c'è internet" ai controlli successivi del dispositivo, così la finestra si chiude senza che il telefono lasci il Wi-Fi. La copia usa `lib/copy-text.ts`: gli appunti del browser esistono solo nei contesti sicuri, e la pagina è su `http://<ip>`, quindi la copia passa per un campo di testo nascosto e `document.execCommand('copy')`. Se non riesce, la pagina indica di tenere premuto sul link per copiarlo; la chiamata ad `acceptPortal` parte in ogni caso.
 
 ### Lingua e tema
 

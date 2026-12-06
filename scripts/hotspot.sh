@@ -3,10 +3,13 @@
 # Uso: scripts/hotspot.sh start [interfaccia] [--wpa2] | stop | stato
 # WPA3 (SAE) di default, con ripiego automatico su WPA2 se la scheda non lo supporta.
 # Nota: avviandolo, la scheda Wi-Fi si scollega dalla rete attuale.
+# Captive portal: il DNS dell'hotspot risolve ogni nome sull'IP dell'hotspot (regola in dnsmasq-shared.d, con sudo).
 set -euo pipefail
 
 CON=quickshare-hotspot
 SSID="${QUICKSHARE_SSID:-QUICKSHARE}"
+HOTSPOT_IP="${QUICKSHARE_HOTSPOT_IP:-10.42.0.1}"
+PORTAL_DNS=/etc/NetworkManager/dnsmasq-shared.d/quickshare-portal.conf
 
 WORDS=(
   acqua albero alba ancora anello aquila arancia argento autunno balena barca bosco bottone
@@ -22,6 +25,16 @@ WORDS=(
 
 die() { echo "ERRORE: $*" >&2; exit 1; }
 
+enable_portal_dns() {
+  echo "address=/#/$HOTSPOT_IP" | sudo tee "$PORTAL_DNS" >/dev/null
+}
+
+disable_portal_dns() {
+  if [[ -e "$PORTAL_DNS" ]]; then
+    sudo rm -f "$PORTAL_DNS"
+  fi
+}
+
 random_word() {
   local n
   n="$(od -An -N4 -tu4 /dev/urandom)"
@@ -35,7 +48,7 @@ activate() {
   nmcli con delete "$CON" >/dev/null 2>&1 || true
   nmcli con add type wifi ifname "$ifc" con-name "$CON" autoconnect no ssid "$SSID" \
     802-11-wireless.mode ap 802-11-wireless.band bg \
-    ipv4.method shared ipv6.method disabled \
+    ipv4.method shared ipv4.addresses "$HOTSPOT_IP/24" ipv6.method disabled \
     wifi-sec.key-mgmt "$key_mgmt" wifi-sec.psk "$pw" wifi-sec.pmf "$pmf" \
     wifi-sec.proto rsn wifi-sec.pairwise ccmp wifi-sec.group ccmp >/dev/null
   nmcli con up "$CON" >/dev/null 2>&1
@@ -58,6 +71,7 @@ case "${1:-}" in
     [[ -n "$ifc" ]] || ifc="$(nmcli -t -f DEVICE,TYPE dev | awk -F: '!found && $2=="wifi" {print $1; found=1}')"
     [[ -n "$ifc" ]] || die "nessuna interfaccia Wi-Fi trovata"
     pw="$(random_word)-$(random_word)"
+    enable_portal_dns
     if [[ "$security" == sae ]] && ! activate sae; then
       echo "ATTENZIONE: WPA3 non attivabile su $ifc, ripiego su WPA2." >&2
       security=wpa-psk
@@ -65,6 +79,7 @@ case "${1:-}" in
     if [[ "$security" == wpa-psk ]]; then
       activate wpa-psk || {
         nmcli con delete "$CON" >/dev/null 2>&1 || true
+        disable_portal_dns
         die "attivazione dell'hotspot non riuscita (journalctl -u NetworkManager)"
       }
     fi
@@ -89,6 +104,7 @@ case "${1:-}" in
   stop)
     nmcli con down "$CON" >/dev/null 2>&1 || true
     nmcli con delete "$CON" >/dev/null 2>&1 || true
+    disable_portal_dns
     echo "Hotspot fermato (NetworkManager riconnette la rete abituale)."
     ;;
   stato)

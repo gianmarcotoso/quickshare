@@ -25,7 +25,7 @@
 
 ---
 
-Il computer crea un hotspot e avvia `quickshare`. Il cliente si collega, inquadra il QR code mostrato nel terminale, sceglie i file dal browser e preme **Carica**. Ogni file arriva in una cartella dedicata, con l'impronta SHA-256 calcolata **sia sul telefono sia sul computer** e un registro sigillato da riportare nel verbale.
+Il computer crea un hotspot e avvia `quickshare`. Il cliente si collega: il telefono apre da solo una pagina con il link della sessione, da copiare e aprire nel browser (oppure si inquadra il QR code mostrato nel terminale). Poi sceglie i file e preme **Carica**. Ogni file arriva in una cartella dedicata, con l'impronta SHA-256 calcolata **sia sul telefono sia sul computer** e un registro sigillato da riportare nel verbale.
 
 Funziona con qualunque browser, iOS o Android: niente app, SMB, cavi o Debug USB.
 
@@ -39,36 +39,40 @@ Funziona con qualunque browser, iOS o Android: niente app, SMB, cavi o Debug USB
 - **Accesso solo con il link.** Ogni avvio genera un token di sessione, contenuto nell'URL e nel QR code: chi è sull'hotspot ma non ha il link non può caricare nulla.
 - **Nessun file perso o alterato.** I nomi uguali vengono numerati (`report (1).pdf`) invece di sovrascrivere; gli invii interrotti vengono cancellati e annotati nel registro.
 - **Wi-Fi in WPA3.** `scripts/hotspot.sh` crea un hotspot WPA3 (SAE): anche chi conosce la password non può decifrare il traffico degli altri. WPA2 resta disponibile per i telefoni che non supportano WPA3.
-- **Firewall a parte.** `scripts/serve.sh` apre la porta su firewalld solo nella zona dell'hotspot e solo per la durata della sessione, poi la richiude; il binario non esegue `sudo` e non tocca il sistema.
+- **Captive portal.** Appena il telefono si collega all'hotspot si apre da solo una pagina con il link della sessione e il pulsante per copiarlo; il link va aperto in Safari o Chrome.
+- **Firewall a parte.** `scripts/serve.sh` apre su firewalld la porta di quickshare e l'inoltro della porta 80 (captive portal) solo nella zona dell'hotspot e solo per la durata della sessione, poi li richiude; il binario non esegue `sudo` e non tocca il sistema.
 - **Un solo binario.** La pagina web è inclusa nell'eseguibile; la configurazione è facoltativa.
 
 ## Uso
 
-Requisiti per gli script: NetworkManager con `dnsmasq` (hotspot), `qrencode` facoltativo (QR del Wi-Fi), firewalld facoltativo.
+Requisiti per gli script: NetworkManager con `dnsmasq` (hotspot), `sudo` (regola DNS del captive portal e firewall), firewalld (senza, il captive portal non si apre da solo), `qrencode` facoltativo (QR del Wi-Fi).
 
 ```sh
 scripts/hotspot.sh start               # hotspot WPA3: stampa SSID, password, IP e QR del Wi-Fi (--wpa2 per telefoni vecchi)
-scripts/serve.sh                       # avvia sull'IP dell'hotspot (o della rete attiva), apre e poi richiude la porta
-quickshare --bind 10.42.0.1            # oppure direttamente, senza toccare il firewall
+scripts/serve.sh                       # avvia sull'IP dell'hotspot con il captive portal, apre e poi richiude il firewall
 ```
+
+`serve.sh` si rifiuta di partire se l'hotspot non è attivo: quickshare gira sempre sull'hotspot. L'IP dell'hotspot è `10.42.0.1`, modificabile con `QUICKSHARE_HOTSPOT_IP`.
 
 ```
 IP di ascolto: 10.42.0.1 (hotspot quickshare-hotspot)
 Porta 3030/tcp aperta nella zona nm-shared (wlp0s20f3), solo runtime.
+Porta 80/tcp inoltrata alla 3030 nella zona nm-shared, solo runtime (captive portal).
 2026-10-13T17:01:12Z  INFO quickshare version="0.1.1 (3f2a9c1d0b7e)" executable_sha256=9ae31d45…
 2026-10-13T17:01:12Z  INFO session started started=2026-10-13T17:01:12Z (2026-10-13 19:01:12 +02:00) token=b2e92d97ff78fcba8396
 2026-10-13T17:01:12Z  INFO open url=http://10.42.0.1:3030/?t=b2e92d97ff78fcba8396
   ▄▄▄▄▄▄▄ ▄▄  ▄ ▄▄▄▄▄▄▄
   █ ▄▄▄ █ ▀█▄█▀ █ ▄▄▄ █      (QR code)
   …
+2026-10-13T17:01:25Z  INFO captive portal accepted ip=10.42.0.23
 2026-10-13T17:01:30Z  INFO batch started folder=./data/2026_10_13_17_01_30 device=smartphone · iPhone 17.5 · Safari 17.5 ip=10.42.0.23
 2026-10-13T17:01:41Z  INFO file received name=chat.zip size=1.2 GB sha256=6d6a6a1f… device=smartphone · iPhone 17.5 · Safari 17.5
 2026-10-13T17:01:41Z  INFO batch closed folder=./data/2026_10_13_17_01_30 files=1 size=1.2 GB log_sha256=c3c51f0c…
 ```
 
-**Ctrl+C** chiude la sessione: attende gli invii in corso e sigilla i registri ancora aperti; con `scripts/serve.sh` la porta viene poi richiusa.
+**Ctrl+C** chiude la sessione: attende gli invii in corso e sigilla i registri ancora aperti; con `scripts/serve.sh` il firewall viene poi richiuso.
 
-A fine sessione `scripts/hotspot.sh stop` spegne l'hotspot e riconnette la rete abituale.
+A fine sessione `scripts/hotspot.sh stop` spegne l'hotspot, toglie la regola DNS del captive portal e riconnette la rete abituale.
 
 Per verificare un registro:
 
